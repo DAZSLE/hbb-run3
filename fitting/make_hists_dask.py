@@ -236,9 +236,9 @@ def main(args):
                         if len(tasks) > 15:
                             break
 
-                    template_db = f"fitting_{args.year}_{region}_{process}_{dataset}_{variation}_{obs_name}_shelved"
-                    plotting_db = f"plotting_{args.year}_{region}_{process}_{dataset}_{variation}_{obs_name}_shelved"
-                    tmp_eos_output = f"/store/group/lpchbbrun3/{os.getlogin()}"
+                    template_db = f"fitting_{args.year}_{region_key}_{process}_{dataset}_{variation}_{obs_name}_shelved"
+                    plotting_db = f"plotting_{args.year}_{region_key}_{process}_{dataset}_{variation}_{obs_name}_shelved"
+                    tmp_eos_output = f"/store/group/lpchbbrun3/{os.getlogin()}" + (f"/{args.eos_tag}" if args.eos_tag else "")
                     if args.debug:
                         print(template_db)
 
@@ -267,7 +267,7 @@ def main(args):
              "../src/hbb/utils.py",
              "template_utils.py"
              ],
-        log_directory=f"/uscmst1b_scratch/lpc1/3DayLifetime/lzygala",
+        log_directory=f"/uscmst1b_scratch/lpc1/3DayLifetime/{os.getlogin()}",
         memory="14GB",  # Necessary for some 2024 QCD datasets, can get away with smaller for other years
         # job_script_prologue=[]
     )
@@ -332,6 +332,8 @@ if __name__ == "__main__":
     parser.add_argument("--save-templates", action="store_true", help="Actually write the ROOT file")
     parser.add_argument("--save-plotting-pkl", action="store_true", help="Actually write the PKL file")
     parser.add_argument("--debug", action="store_true", help="Enter debug mode")
+    parser.add_argument("--eos-tag", default=None,
+                        help="Write shelves to /store/group/lpchbbrun3/<user>/<eos-tag>/ (default: no subdir)")
     parser.add_argument(
         "--data-dir", default=None,
         help="Override the full path to the parquet directory for this year, "

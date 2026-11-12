@@ -9,16 +9,18 @@ import os
 
 def main(args):
 
+    eos_sub = f"{args.eos_tag}/" if args.eos_tag else ""
+
     # Ensure outdir exists before starting
     Path(args.outdir).mkdir(parents=True, exist_ok=True)
     
     if args.save_templates:
         output_root_path = Path(args.outdir) / args.tag / f"fitting_{args.year}_msd.root"
-        eos_path = f"/eos/uscms/store/group/lpchbbrun3/{os.getlogin()}/FITTING_TEMPLATES/"
+        eos_path = f"/eos/uscms/store/group/lpchbbrun3/{os.getlogin()}/{eos_sub}FITTING_TEMPLATES/"
         shelve_to_root(eos_path, output_root_path)
 
     if args.save_plotting_pkl:
-        eos_path = f"/eos/uscms/store/group/lpchbbrun3/{os.getlogin()}/PLOTTING_PICKLES/"
+        eos_path = f"/eos/uscms/store/group/lpchbbrun3/{os.getlogin()}/{eos_sub}PLOTTING_PICKLES/"
         shelve_to_pkl(eos_path, args)
 
 if __name__ == "__main__":
@@ -28,6 +30,7 @@ if __name__ == "__main__":
     parser.add_argument("--outdir", default="results", help="Directory to save ROOT files")
     parser.add_argument("--save-templates", action="store_true", help="Actually write the ROOT file")
     parser.add_argument("--save-plotting-pkl", action="store_true", help="Actually write the PKL file")
+    parser.add_argument("--eos-tag", default=None, help="Read shelves from /store/group/lpchbbrun3/<user>/<eos-tag>/")
 
     args = parser.parse_args()
     main(args)
