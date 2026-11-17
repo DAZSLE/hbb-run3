@@ -600,7 +600,7 @@ def correct_egm_obj(egm_obj_array, egm_obj_type: str, year: str, isRealData: boo
     
     cset = correctionlib.CorrectionSet.from_file(get_pog_json(f"{egm_obj_type}SS", year))
     scale_ev = cset.compound["Scale"]
-    smear_and_syst_ev = cset.compound["SmearAndSyst"]
+    smear_and_syst_ev = cset["SmearAndSyst"]
     
     egm_obj_array["event_run"] = ak.broadcast_arrays(event_run, egm_obj_array.pt)[0]
     if "v15" in nano_version:
@@ -618,7 +618,7 @@ def correct_egm_obj(egm_obj_array, egm_obj_type: str, year: str, isRealData: boo
         return ak.unflatten(sf, ne)
     
     if isRealData:
-        scale_flat = scale_ev.avaluate("scale", e_flat.event_run, e_flat.sc_eta, e_flat.r9, e_flat.pt, e_flat.seedGain)
+        scale_flat = scale_ev.evaluate("scale", e_flat.event_run, e_flat.sc_eta, e_flat.r9, e_flat.pt, e_flat.seedGain)
         scale = ak.unflatten(scale_flat, ne)
         
         egm_obj_array["ptcorr"] = egm_obj_array.pt * scale
