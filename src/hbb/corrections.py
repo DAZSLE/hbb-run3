@@ -501,9 +501,11 @@ def add_muon_weights(weights: Weights, year: str, muons: MuonArray, pt_type: str
     if muon_type == "loose":
         id_key = "NUM_LooseID_DEN_TrackerMuons"
         iso_key = "NUM_LoosePFIso_DEN_LooseID"
+        hlt_key = None
     elif muon_type == "highpt":
         id_key = "NUM_HighPtID_DEN_TrackerMuons"
-        iso_key = "NUM_LooseRelTkIso_DEN_HighPtID"  #TODO double check
+        iso_key = "NUM_LooseRelTkIso_DEN_HighPtID"
+        hlt_key = "NUM_HLT_DEN_HighPtLooseRelIsoProbes"
 
     #TODO add trigger SFs
     
@@ -524,6 +526,15 @@ def add_muon_weights(weights: Weights, year: str, muons: MuonArray, pt_type: str
 
     weights.add(f"{alt_str}muon_ID", id_nom, id_up, id_down)
     weights.add(f"{alt_str}muon_ISO", iso_nom, iso_up, iso_down)
+    
+    if not hlt_key is None:
+
+        hlt_nom = get_sf(hlt_key, "nominal")
+        hlt_up = get_sf(hlt_key, "systup")
+        hlt_down = get_sf(hlt_key, "systdown")
+        
+        weights.add(f"{alt_str}muon_HLT", hlt_nom, hlt_up, hlt_down)
+        
     
     return
 
