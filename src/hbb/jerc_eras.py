@@ -64,7 +64,23 @@ jer_eras = {
 }
 
 jerc_variations = {
-    "JES": "JES_jes",
+    "JES": "JES",
     "JER": "JER",
     "UES": "MET_UnclusteredEnergy",
+}
+
+jes_reducedsources = {
+    "correlated": [
+        "Regrouped_FlavorQCD",
+        "Regrouped_RelativeBal"
+    ],
+    "uncorrelated": [
+        "Regrouped_RelativeSample"
+    ],
+    "both": [
+        "Regrouped_Absolute",
+        "Regrouped_BBEC1",
+        "Regrouped_EC2",
+        "Regrouped_HF"
+    ]
 }

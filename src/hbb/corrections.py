@@ -21,7 +21,7 @@ from coffea.nanoevents.methods.nanoaod import JetArray, MuonArray
 from coffea.jetmet_tools import CorrectedJetsFactory, CorrectedMETFactory, CorrectionLibJEC, CorrectionLibJECStack
 
 from hbb.MuonScaRe import pt_resol, pt_scale, pt_resol_var, pt_scale_var 
-from hbb.jerc_eras import jec_eras, jer_eras
+from hbb.jerc_eras import jec_eras, jer_eras, jes_reducedsources
 from hbb.taggers import b_taggers
 from hbb.EWHiggs_corrections import theory_xs, xs_ewkcorr, ewh_ptbin
 
@@ -354,6 +354,8 @@ def apply_jerc(jets, jet_type: str, year: str, isRealData: bool):
     elif jet_type == "AK4":
         cfile = get_pog_json("jet_jec", year)
     
+    jes_unc_sources = [i for i in jes_reducedsources["correlated"] + jes_reducedsources["both"]]  + [f"{i}_{year[:4]}" for i in jes_reducedsources["uncorrelated"] + jes_reducedsources["both"]]
+    
     jec_stack = CorrectionLibJECStack.from_file(
         cfile,
         jec_tag=jec_eras[year],
@@ -361,6 +363,7 @@ def apply_jerc(jets, jet_type: str, year: str, isRealData: bool):
         jet_type=f"{jet_type}PFPuppi",
         jec_level="L1L2L3Res",
         jer_tag=jer_eras[year],
+        unc_sources=jes_unc_sources
     )
     
     jet_factory = CorrectedJetsFactory(jec_name_map, jec_stack)
@@ -383,8 +386,8 @@ def correct_met(met, jets: JetArray, rawMet, jets_CorrT1: JetArray, event_rho, y
     jets_CorrT1["event_rho"] = ak.broadcast_arrays(event_rho, jets_CorrT1.pt)[0]
     
     #Only AK4 correctors for MET recalculation
-    jec_L1 = CorrectionLibJEC(cset[f"{jec_eras[year]}_L1FastJet_AK4PFPUPPI"])
-    jec_L1L2L3 = CorrectionLibJEC(cset.compound[f"{jec_eras[year]}_L1L2L3Res_AK4PFPUPPI"])
+    jec_L1 = CorrectionLibJEC(cset[f"{jec_eras[year]}_MC_L1FastJet_AK4PFPuppi"])
+    jec_L1L2L3 = CorrectionLibJEC(cset.compound[f"{jec_eras[year]}_MC_L1L2L3Res_AK4PFPuppi"])
     
     met_factory = CorrectedMETFactory(jec_name_map, jec_L1=jec_L1, jec_L1L2L3=jec_L1L2L3)
     corrected_met = met_factory.build(met, jets, rawMet, jets_CorrT1)
@@ -636,7 +639,7 @@ def correct_egm_obj(egm_obj_array, egm_obj_type: str, year: str, isRealData: boo
         
     else:
         rng = np.random.default_rng(seed=125)
-        random_numbers = rng.normal(loc=0.0, scale=1.0, size=len(egm_obj_array.pt))
+        random_numbers = rng.normal(loc=0.0, scale=1.0)
         
         smearing = 1. + random_numbers * get_ss_sf("smear")
         smearing_up = 1. + random_numbers * get_ss_sf("smear_up")
