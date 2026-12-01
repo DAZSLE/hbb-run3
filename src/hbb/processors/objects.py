@@ -180,7 +180,7 @@ def set_ak8jets(fatjets: FatJetArray, isRealData: bool, year: str, nano_version:
             fatjets.globalParT3_Xcc + fatjets.globalParT3_QCD
         )
         fatjets["ParTPXbbXcc"] = (fatjets.globalParT3_Xbb + fatjets.globalParT3_Xcc) / (
-            fatjets.globalParT3_Xbb + fatjets.globalParT3_Xcc + fatjets.globalParT3_QCD
+            fatjets.globalParT3_Xbb + fatjets.globalParT3_Xcc + fatjets.globalParT3_Xcs + fatjets.globalParT3_QCD
         )
 
         # ParT masses were trained with the masses WITHOUT the jet mass correction, so we have to undo the correction here
