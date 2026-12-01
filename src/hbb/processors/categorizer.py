@@ -33,7 +33,7 @@ from hbb.corrections import (
     egm_variations
 )
 from hbb.common_vars import norm_preserving_weights
-from hbb.jerc_eras import jerc_variations
+from hbb.jerc_eras import jerc_variations, jes_reducedsources
 from hbb.processors.SkimmerABC import SkimmerABC
 from hbb.taggers import b_taggers
 
@@ -242,9 +242,11 @@ class categorizer(SkimmerABC):
         Muon Energy: `MuonPTScale and MuonPTResolution` defined in mupt_variations
         Jet Energy: `JES, JER, UES` defined in jerc_variations
         """
+        jes_sources = [i for i in jes_reducedsources["correlated"] + jes_reducedsources["both"]] + [f"{i}_{self._year[:4]}" for i in jes_reducedsources["uncorrelated"] + jes_reducedsources["both"]]
+        
         total_variations = (
             ["nominal"]
-            + [f"{var}_{dir}" for var in jerc_variations for dir in ["Up", "Down"]]
+            + [f"{var}_{dir}" for x in jerc_variations for var in ([x] if x != "JES" else (f"{x}_{source}" for source in jes_sources)) for dir in ["Up", "Down"]]
             + [f"{var}_{dir}" for var in mupt_variations for dir in ["Up", "Down"]]
             + [f"{var}_{dir}" for var in egm_variations for dir in ["Up", "Down"]]
         )
@@ -440,9 +442,9 @@ class categorizer(SkimmerABC):
 
         # Select jets, fatjets, and met collections according to jerc variation shift
         if shift_name != "nominal" and not any(obj in shift_name for obj in ["Muon", "Electron", "Photon"]):
-            var, direction = shift_name.split("_")
-            attr = jerc_variations[var]
-            if var in ("JES", "JER"):
+            var, direction = shift_name.rsplit("_", 1)
+            attr = var if "JES_" in var else jerc_variations[var]
+            if any(ij in var for ij in ["JES", "JER"]):
                 jets = getattr(getattr(jets, attr), direction.lower())
                 fatjets = getattr(getattr(fatjets, attr), direction.lower())
                 met = getattr(getattr(met, attr), direction.lower())
@@ -450,7 +452,7 @@ class categorizer(SkimmerABC):
                 met = getattr(getattr(met, attr), direction.lower())
 
         goodfatjets = good_ak8jets(fatjets)
-        goodjets = good_ak4jets(jets)
+        goodjets = good_ak4jets(jets, self._year)
         
         bc_jets = jets[
             (jets.pt > 50)
@@ -578,9 +580,10 @@ class categorizer(SkimmerABC):
         ak8_outside_dimuon = goodfatjets[(dR_leadm > 0.8) & (dR_subleadm > 0.8)]
         nak8_zmm = ak.num(ak8_outside_dimuon, axis=1)
 
-        electrons = correct_egm_obj(events.Electron, "electron", self._year, isRealData, events.run)
+        electrons = correct_egm_obj(events.Electron, "electron", self._year, isRealData, self._nano_version, events.run)
         if shift_name != "nominal" and "Electron" in shift_name:
-            var, direction = shift_name.split("_")
+            var, dir_in = shift_name.split("_")
+            direction = "dn" if dir_in.lower() == "down" else "up"
             self._elept_type = f"{egm_variations[var]}_{direction.lower()}"
             self._elemass_type = f"{egm_variations[var]}_{direction.lower()}"
         goodelectron = good_electrons(electrons, self._elept_type)
@@ -602,9 +605,10 @@ class categorizer(SkimmerABC):
         )
         selection.add("muonDphiAK8", abs(ttbarmuon.delta_phi(candidatejet)) > 2 * np.pi / 3)
 
-        photons = correct_egm_obj(events.Photon, "photon", self._year, isRealData, events.run)
+        photons = correct_egm_obj(events.Photon, "photon", self._year, isRealData, self._nano_version, events.run)
         if shift_name != "nominal" and "Photon" in shift_name:
-            var, direction = shift_name.split("_")
+            var, dir_in = shift_name.split("_")
+            direction = "dn" if dir_in.lower() == "down" else "up"
             self._phopt_type = f"{egm_variations[var]}_{direction.lower()}"
             self._phomass_type = f"{egm_variations[var]}_{direction.lower()}"
         goodphotons = good_photons(photons, self._phopt_type)
@@ -819,7 +823,7 @@ class categorizer(SkimmerABC):
                 }
             )
 
-        btag_eff_cuts = [x for x in regions["signal-all"] if x not in ["antiak4btagMedium", "antiak4btagMediumOppHem", "ak4btagMedium08"]]
+        btag_eff_cuts = [x for x in signal_all if x not in ["antiak4btagMedium", "antiak4btagMediumOppHem", "ak4btagMedium08"]]
 
         tic = time.time()
 
@@ -897,6 +901,10 @@ class categorizer(SkimmerABC):
                 "Photon0_pt": (getattr(vgammaphoton, self._phopt_type)),
                 "Photon0_phi": vgammaphoton.phi,
                 "Photon0_eta": vgammaphoton.eta,
+                "Muon0_pt": (getattr(ttbarmuon, self._mupt_type)),
+                "Muon0_eta": ttbarmuon.eta,
+                "Muon0_phi": ttbarmuon.phi,
+                "Muon0_charge": ttbarmuon.charge,
                 "MET": met.pt,
                 "weight": nominal_weight,
                 "genWeight": gen_weight,

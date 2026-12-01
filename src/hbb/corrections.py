@@ -21,7 +21,7 @@ from coffea.nanoevents.methods.nanoaod import JetArray, MuonArray
 from coffea.jetmet_tools import CorrectedJetsFactory, CorrectedMETFactory, CorrectionLibJEC, CorrectionLibJECStack
 
 from hbb.MuonScaRe import pt_resol, pt_scale, pt_resol_var, pt_scale_var 
-from hbb.jerc_eras import jec_eras, jer_eras
+from hbb.jerc_eras import jec_eras, jer_eras, jes_reducedsources
 from hbb.taggers import b_taggers
 from hbb.EWHiggs_corrections import theory_xs, xs_ewkcorr, ewh_ptbin
 
@@ -41,6 +41,7 @@ CorrectionLib files are available from: /cvmfs/cms.cern.ch/rsync/cms-nanoAOD/jso
 pog_correction_path = "/cvmfs/cms-griddata.cern.ch/cat/metadata/"
 pog_jsons = {
     "muon": ["MUO", "muon_Z.json.gz"],
+    "muon_highPt": ["MUO", "muon_HighPt.json.gz"],
     "muon_pt" : ["MUO", "muon_scalesmearing.json.gz"],
     "electron": ["EGM", "electron.json.gz"],
     "photon": ["EGM", "photon.json.gz"],
@@ -354,6 +355,8 @@ def apply_jerc(jets, jet_type: str, year: str, isRealData: bool):
     elif jet_type == "AK4":
         cfile = get_pog_json("jet_jec", year)
     
+    jes_unc_sources = [i for i in jes_reducedsources["correlated"] + jes_reducedsources["both"]]  + [f"{i}_{year[:4]}" for i in jes_reducedsources["uncorrelated"] + jes_reducedsources["both"]]
+    
     jec_stack = CorrectionLibJECStack.from_file(
         cfile,
         jec_tag=jec_eras[year],
@@ -361,6 +364,7 @@ def apply_jerc(jets, jet_type: str, year: str, isRealData: bool):
         jet_type=f"{jet_type}PFPuppi",
         jec_level="L1L2L3Res",
         jer_tag=jer_eras[year],
+        unc_sources=jes_unc_sources
     )
     
     jet_factory = CorrectedJetsFactory(jec_name_map, jec_stack)
@@ -383,8 +387,8 @@ def correct_met(met, jets: JetArray, rawMet, jets_CorrT1: JetArray, event_rho, y
     jets_CorrT1["event_rho"] = ak.broadcast_arrays(event_rho, jets_CorrT1.pt)[0]
     
     #Only AK4 correctors for MET recalculation
-    jec_L1 = CorrectionLibJEC(cset[f"{jec_eras[year]}_L1FastJet_AK4PFPUPPI"])
-    jec_L1L2L3 = CorrectionLibJEC(cset.compound[f"{jec_eras[year]}_L1L2L3Res_AK4PFPUPPI"])
+    jec_L1 = CorrectionLibJEC(cset[f"{jec_eras[year]}_MC_L1FastJet_AK4PFPuppi"])
+    jec_L1L2L3 = CorrectionLibJEC(cset.compound[f"{jec_eras[year]}_MC_L1L2L3Res_AK4PFPuppi"])
     
     met_factory = CorrectedMETFactory(jec_name_map, jec_L1=jec_L1, jec_L1L2L3=jec_L1L2L3)
     corrected_met = met_factory.build(met, jets, rawMet, jets_CorrT1)
@@ -501,17 +505,19 @@ def add_muon_weights(weights: Weights, year: str, muons: MuonArray, pt_type: str
     if muon_type == "loose":
         id_key = "NUM_LooseID_DEN_TrackerMuons"
         iso_key = "NUM_LoosePFIso_DEN_LooseID"
+        hlt_key = None
     elif muon_type == "highpt":
         id_key = "NUM_HighPtID_DEN_TrackerMuons"
-        iso_key = "NUM_LooseRelTkIso_DEN_HighPtID"  #TODO double check
+        iso_key = "NUM_LooseRelTkIso_DEN_HighPtID"
+        hlt_key = "NUM_HLT_DEN_HighPtLooseRelIsoProbes"
 
-    #TODO add trigger SFs
-    
     cset = correctionlib.CorrectionSet.from_file(get_pog_json("muon", year))
+    cset_hlt = correctionlib.CorrectionSet.from_file(get_pog_json("muon_highPt", year))
+    
     m, nm = ak.flatten(muons), ak.num(muons, axis=1)
     
-    def get_sf(cset_key, syst):
-        sf = cset[cset_key].evaluate(abs(m.eta), getattr(m, pt_type), syst)
+    def get_sf(cset_key, syst, in_cset=cset):
+        sf = in_cset[cset_key].evaluate(abs(m.eta), getattr(m, pt_type), syst)
         return ak.prod(ak.unflatten(sf, nm), axis=-1)
 
     id_nom = get_sf(id_key, "nominal")
@@ -524,6 +530,15 @@ def add_muon_weights(weights: Weights, year: str, muons: MuonArray, pt_type: str
 
     weights.add(f"{alt_str}muon_ID", id_nom, id_up, id_down)
     weights.add(f"{alt_str}muon_ISO", iso_nom, iso_up, iso_down)
+    
+    if not hlt_key is None:
+
+        hlt_nom = get_sf(hlt_key, "nominal", in_cset=cset_hlt)
+        hlt_up = get_sf(hlt_key, "systup", in_cset=cset_hlt)
+        hlt_down = get_sf(hlt_key, "systdown", in_cset=cset_hlt)
+        
+        weights.add(f"{alt_str}muon_HLT", hlt_nom, hlt_up, hlt_down)
+        
     
     return
 
@@ -600,7 +615,7 @@ def correct_egm_obj(egm_obj_array, egm_obj_type: str, year: str, isRealData: boo
     
     cset = correctionlib.CorrectionSet.from_file(get_pog_json(f"{egm_obj_type}SS", year))
     scale_ev = cset.compound["Scale"]
-    smear_and_syst_ev = cset.compound["SmearAndSyst"]
+    smear_and_syst_ev = cset["SmearAndSyst"]
     
     egm_obj_array["event_run"] = ak.broadcast_arrays(event_run, egm_obj_array.pt)[0]
     if "v15" in nano_version:
@@ -618,14 +633,14 @@ def correct_egm_obj(egm_obj_array, egm_obj_type: str, year: str, isRealData: boo
         return ak.unflatten(sf, ne)
     
     if isRealData:
-        scale_flat = scale_ev.avaluate("scale", e_flat.event_run, e_flat.sc_eta, e_flat.r9, e_flat.pt, e_flat.seedGain)
+        scale_flat = scale_ev.evaluate("scale", e_flat.event_run, e_flat.sc_eta, e_flat.r9, e_flat.pt, e_flat.seedGain)
         scale = ak.unflatten(scale_flat, ne)
         
         egm_obj_array["ptcorr"] = egm_obj_array.pt * scale
         
     else:
         rng = np.random.default_rng(seed=125)
-        random_numbers = rng.normal(loc=0.0, scale=1.0, size=len(egm_obj_array.pt))
+        random_numbers = rng.normal(loc=0.0, scale=1.0)
         
         smearing = 1. + random_numbers * get_ss_sf("smear")
         smearing_up = 1. + random_numbers * get_ss_sf("smear_up")

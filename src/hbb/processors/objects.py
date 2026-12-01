@@ -51,7 +51,7 @@ def loose_muons(muons: MuonArray, pt_type):
         (getattr(muons, pt_type) > 10)
         & (np.abs(muons.eta) < 2.4)
         & (muons.looseId)
-        & (muons.pfRelIso04_all < 0.15)
+        & (muons.pfRelIso04_all < 0.25) # PFRelIso Loose Requirement
         & (
             ((abs(muons.eta) < 1.479) & (abs(muons.dz) < 0.1) & (abs(muons.dxy) < 0.05))
             | ((abs(muons.eta) >= 1.479) & (abs(muons.dz) < 0.2) & (abs(muons.dxy) < 0.1))
@@ -61,14 +61,18 @@ def loose_muons(muons: MuonArray, pt_type):
 
 def highpt_muons(muons: MuonArray, pt_type):
     
-    loosemuons = loose_muons(muons, pt_type)
-
     sel = (
-        (getattr(loosemuons, pt_type) > 30)
-        & (loosemuons.highPtId == 2) #1=pass tracker highPtId, 2=pass global highPtId
-        & (loosemuons.isGlobal)
+        (getattr(muons, pt_type) > 30)
+        & (np.abs(muons.eta) < 2.4)
+        & (muons.highPtId == 2) #1=pass tracker highPtId, 2=pass global highPtId
+        & (muons.isGlobal)
+        & (muons.tkRelIso < 0.10) # TkRelIso Loose Requirement
+        & (
+            ((abs(muons.eta) < 1.479) & (abs(muons.dz) < 0.1) & (abs(muons.dxy) < 0.05))
+            | ((abs(muons.eta) >= 1.479) & (abs(muons.dz) < 0.2) & (abs(muons.dxy) < 0.1))
+        )
     )
-    return loosemuons[sel]
+    return muons[sel]
 
 
 def good_electrons(electrons: ElectronArray, pt_type):
@@ -176,7 +180,7 @@ def set_ak8jets(fatjets: FatJetArray, isRealData: bool, year: str, nano_version:
             fatjets.globalParT3_Xcc + fatjets.globalParT3_QCD
         )
         fatjets["ParTPXbbXcc"] = (fatjets.globalParT3_Xbb + fatjets.globalParT3_Xcc) / (
-            fatjets.globalParT3_Xbb + fatjets.globalParT3_Xcc + fatjets.globalParT3_QCD
+            fatjets.globalParT3_Xbb + fatjets.globalParT3_Xcc + fatjets.globalParT3_Xcs + fatjets.globalParT3_QCD
         )
 
         # ParT masses were trained with the masses WITHOUT the jet mass correction, so we have to undo the correction here
