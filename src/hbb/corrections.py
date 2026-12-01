@@ -41,6 +41,7 @@ CorrectionLib files are available from: /cvmfs/cms.cern.ch/rsync/cms-nanoAOD/jso
 pog_correction_path = "/cvmfs/cms-griddata.cern.ch/cat/metadata/"
 pog_jsons = {
     "muon": ["MUO", "muon_Z.json.gz"],
+    "muon_highPt": ["MUO", "muon_HighPt.json.gz"],
     "muon_pt" : ["MUO", "muon_scalesmearing.json.gz"],
     "electron": ["EGM", "electron.json.gz"],
     "photon": ["EGM", "photon.json.gz"],
@@ -510,13 +511,13 @@ def add_muon_weights(weights: Weights, year: str, muons: MuonArray, pt_type: str
         iso_key = "NUM_LooseRelTkIso_DEN_HighPtID"
         hlt_key = "NUM_HLT_DEN_HighPtLooseRelIsoProbes"
 
-    #TODO add trigger SFs
-    
     cset = correctionlib.CorrectionSet.from_file(get_pog_json("muon", year))
+    cset_hlt = correctionlib.CorrectionSet.from_file(get_pog_json("muon_highPt", year))
+    
     m, nm = ak.flatten(muons), ak.num(muons, axis=1)
     
-    def get_sf(cset_key, syst):
-        sf = cset[cset_key].evaluate(abs(m.eta), getattr(m, pt_type), syst)
+    def get_sf(cset_key, syst, in_cset=cset):
+        sf = in_cset[cset_key].evaluate(abs(m.eta), getattr(m, pt_type), syst)
         return ak.prod(ak.unflatten(sf, nm), axis=-1)
 
     id_nom = get_sf(id_key, "nominal")
@@ -532,9 +533,9 @@ def add_muon_weights(weights: Weights, year: str, muons: MuonArray, pt_type: str
     
     if not hlt_key is None:
 
-        hlt_nom = get_sf(hlt_key, "nominal")
-        hlt_up = get_sf(hlt_key, "systup")
-        hlt_down = get_sf(hlt_key, "systdown")
+        hlt_nom = get_sf(hlt_key, "nominal", in_cset=cset_hlt)
+        hlt_up = get_sf(hlt_key, "systup", in_cset=cset_hlt)
+        hlt_down = get_sf(hlt_key, "systdown", in_cset=cset_hlt)
         
         weights.add(f"{alt_str}muon_HLT", hlt_nom, hlt_up, hlt_down)
         
