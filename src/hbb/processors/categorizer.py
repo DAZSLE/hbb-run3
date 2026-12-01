@@ -439,9 +439,9 @@ class categorizer(SkimmerABC):
 
         # Select jets, fatjets, and met collections according to jerc variation shift
         if shift_name != "nominal" and not any(obj in shift_name for obj in ["Muon", "Electron", "Photon"]):
-            var, direction = shift_name.split("_")
+            var, direction = shift_name.rsplit("_", 1)
             attr = var if "JES_" in var else jerc_variations[var]
-            if var in ("JES", "JER"):
+            if any(ij in var for ij in ["JES", "JER"]):
                 jets = getattr(getattr(jets, attr), direction.lower())
                 fatjets = getattr(getattr(fatjets, attr), direction.lower())
                 met = getattr(getattr(met, attr), direction.lower())
@@ -579,7 +579,8 @@ class categorizer(SkimmerABC):
 
         electrons = correct_egm_obj(events.Electron, "electron", self._year, isRealData, self._nano_version, events.run)
         if shift_name != "nominal" and "Electron" in shift_name:
-            var, direction = shift_name.split("_")
+            var, dir_in = shift_name.split("_")
+            direction = "dn" if dir_in.lower() == "down" else "up"
             self._elept_type = f"{egm_variations[var]}_{direction.lower()}"
             self._elemass_type = f"{egm_variations[var]}_{direction.lower()}"
         goodelectron = good_electrons(electrons, self._elept_type)
@@ -603,7 +604,8 @@ class categorizer(SkimmerABC):
 
         photons = correct_egm_obj(events.Photon, "photon", self._year, isRealData, self._nano_version, events.run)
         if shift_name != "nominal" and "Photon" in shift_name:
-            var, direction = shift_name.split("_")
+            var, dir_in = shift_name.split("_")
+            direction = "dn" if dir_in.lower() == "down" else "up"
             self._phopt_type = f"{egm_variations[var]}_{direction.lower()}"
             self._phomass_type = f"{egm_variations[var]}_{direction.lower()}"
         goodphotons = good_photons(photons, self._phopt_type)
