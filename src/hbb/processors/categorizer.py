@@ -137,6 +137,7 @@ def get_BDT_model(BDT_file: str):
     booster.load_model(Path.cwd() / BDT_file)
     bdt_features = booster.feature_names
     booster.feature_names = None  # Disable feature name checking
+    booster.missing = -999.0  # Set missing value to -999.0
 
     class xgboost_model(xgboost_wrapper):
         # Define how to prepare awkward arrays for BDT evaluation
@@ -189,7 +190,7 @@ class categorizer(SkimmerABC):
         self._btag_cut = b_taggers[self._year]["AK4"][self._btagger][self._btag_wp]
         self._mupt_type = "ptcorr"
         if self._evaluate_BDT and self._ttbar_category:
-            self.bdt_model = get_BDT_model("src/hbb/data/BatchedBDT_4Cat_26Sep21_LessVars.json")
+            self.bdt_model = get_BDT_model("src/hbb/data/BatchedBDT_4Cat_22to24_26Nov23_NoQvG_NoParT.json")
         elif self._evaluate_BDT and not self._ttbar_category:
             self.bdt_model = get_BDT_model("src/hbb/data/MultiBDT_3cat_26Jun12.json")
 
@@ -536,8 +537,8 @@ class categorizer(SkimmerABC):
 
         vbf_deta = abs(jet1_away.eta - jet2_away.eta)
         vbf_mjj = (jet1_away + jet2_away).mass
-        vbf_deta = ak.fill_none(vbf_deta, -1)
-        vbf_mjj = ak.fill_none(vbf_mjj, -1)
+        vbf_deta = ak.fill_none(vbf_deta, -999.0)
+        vbf_mjj = ak.fill_none(vbf_mjj, -999.0)
 
         isvbf = (vbf_deta > 3.5) & (vbf_mjj > 1000)
         isvbf = ak.fill_none(isvbf, False)
@@ -628,17 +629,17 @@ class categorizer(SkimmerABC):
                 "FatJet1_msd": subleadingjet.msd,
                 "VBFPair_mjj": vbf_mjj,
                 "VBFPair_deta": vbf_deta,
-                "FatJet1_ParTPQCD": subleadingjet.ParTPQCD,
-                "FatJet1_ParTPXbb": subleadingjet.ParTPXbb,
-                "FatJet1_ParTPXcc": subleadingjet.ParTPXcc,
-                "FatJet1_ParTPXqq": subleadingjet.ParTPXqq,
-                "FatJet1_ParTPXcs": subleadingjet.ParTPXcs,
+                # "FatJet1_ParTPQCD": subleadingjet.ParTPQCD,
+                # "FatJet1_ParTPXbb": subleadingjet.ParTPXbb,
+                # "FatJet1_ParTPXcc": subleadingjet.ParTPXcc,
+                # "FatJet1_ParTPXqq": subleadingjet.ParTPXqq,
+                # "FatJet1_ParTPXcs": subleadingjet.ParTPXcs,
                 # "FatJet1_ParTPXbbVsQCD": subleadingjet.ParTPXbbVsQCD,
                 # "FatJet1_ParTPXccVsQCD": subleadingjet.ParTPXccVsQCD,
                 # "FatJet1_ParTPXbbXcc": subleadingjet.ParTPXbbXcc,
-                "FatJet1_ParTmassX2p": subleadingjet.ParTmassX2p,
-                "FatJet1_ParTPTopbWq": subleadingjet.ParTPTopbWq,
-                "FatJet1_ParTPTopbWqq": subleadingjet.ParTPTopbWqq,
+                # "FatJet1_ParTmassX2p": subleadingjet.ParTmassX2p,
+                # "FatJet1_ParTPTopbWq": subleadingjet.ParTPTopbWq,
+                # "FatJet1_ParTPTopbWqq": subleadingjet.ParTPTopbWqq,
                 "Jet0_pt": jet1_away.pt,
                 "Jet0_eta": jet1_away.eta,
                 "Jet0_phi": jet1_away.phi,
@@ -646,7 +647,7 @@ class categorizer(SkimmerABC):
                 # "Jet0_btagPNetB": jet1_away.btagPNetB,
                 # "Jet0_btagPNetCvB": jet1_away.btagPNetCvB,
                 # "Jet0_btagPNetCvL": jet1_away.btagPNetCvL,
-                "Jet0_btagPNetQvG": jet1_away.btagPNetQvG,
+                # "Jet0_btagPNetQvG": jet1_away.btagPNetQvG,
                 "Jet1_pt": jet2_away.pt,
                 "Jet1_eta": jet2_away.eta,
                 "Jet1_phi": jet2_away.phi,
@@ -654,7 +655,7 @@ class categorizer(SkimmerABC):
                 # "Jet1_btagPNetB": jet2_away.btagPNetB,
                 # "Jet1_btagPNetCvB": jet2_away.btagPNetCvB,
                 # "Jet1_btagPNetCvL": jet2_away.btagPNetCvL,
-                "Jet1_btagPNetQvG": jet2_away.btagPNetQvG,
+                # "Jet1_btagPNetQvG": jet2_away.btagPNetQvG,
                 "Jet2_pt": jet3_away.pt,
                 "Jet2_eta": jet3_away.eta,
                 "Jet2_phi": jet3_away.phi,
@@ -662,7 +663,7 @@ class categorizer(SkimmerABC):
                 # "Jet2_btagPNetB": jet3_away.btagPNetB,
                 # "Jet2_btagPNetCvB": jet3_away.btagPNetCvB,
                 # "Jet2_btagPNetCvL": jet3_away.btagPNetCvL,
-                "Jet2_btagPNetQvG": jet3_away.btagPNetQvG,
+                # "Jet2_btagPNetQvG": jet3_away.btagPNetQvG,
                 "Jet3_pt": jet4_away.pt,
                 "Jet3_eta": jet4_away.eta,
                 "Jet3_phi": jet4_away.phi,
@@ -670,7 +671,7 @@ class categorizer(SkimmerABC):
                 # "Jet3_btagPNetB": jet4_away.btagPNetB,
                 # "Jet4_btagPNetCvB": jet4_away.btagPNetCvB,
                 # "Jet4_btagPNetCvL": jet4_away.btagPNetCvL,
-                "Jet4_btagPNetQvG": jet4_away.btagPNetQvG,
+                # "Jet4_btagPNetQvG": jet4_away.btagPNetQvG,
                 "JetClosestFatJet0_pt": ak4_closest_ak8.pt,
                 "JetClosestFatJet0_eta": ak4_closest_ak8.eta,
                 "JetClosestFatJet0_phi": ak4_closest_ak8.phi,
