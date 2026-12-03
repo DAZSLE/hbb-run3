@@ -368,7 +368,7 @@ class categorizer(SkimmerABC):
 
         dataset = events.metadata["dataset"]
         isRealData = not hasattr(events, "genWeight")
-        selection = PackedSelection()
+        selection = PackedSelection(dtype="uint64")
         output = self.make_output() if not self._btag_eff else self.make_btag_output()
         weights = Weights(None, storeIndividual=True)
         if shift_name == "nominal" and not isRealData and not self._btag_eff:
