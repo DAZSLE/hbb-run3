@@ -345,6 +345,7 @@ jec_name_map = {
     "CorrT1JetMuonSubtrFactor": "muonSubtrFactor",
     "CorrT1JetMuonSubtrDeltaPhi": "muonSubtrDeltaPhi",
     "CorrT1JetEmEF": "EmEF",
+    "run": "event_run"
 }
 
 def apply_jerc(jets, jet_type: str, year: str, isRealData: bool):

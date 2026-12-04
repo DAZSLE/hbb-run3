@@ -342,10 +342,10 @@ class categorizer(SkimmerABC):
         del metfilter
 
         fatjets = set_ak8jets(
-            events.FatJet, isRealData, self._year, self._nano_version, events.Rho.fixedGridRhoFastjetAll
+            events.FatJet, isRealData, self._year, self._nano_version, events.Rho.fixedGridRhoFastjetAll, events.run
         )
         jets = set_ak4jets(
-            events.Jet, isRealData, self._year, self._nano_version, events.Rho.fixedGridRhoFastjetAll
+            events.Jet, isRealData, self._year, self._nano_version, events.Rho.fixedGridRhoFastjetAll, events.run
         )
 
         if self._nano_version == "v14_private" or self._nano_version == "v15":
