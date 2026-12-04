@@ -182,7 +182,7 @@ class categorizer(SkimmerABC):
         )
 
     def process(self, events):
-        return {var: self.process_shift(events, self._syst_variation)}
+        return {self._syst_variation: self.process_shift(events, self._syst_variation)}
 
     def add_common_weights(self, weights, events, dataset):
         """
