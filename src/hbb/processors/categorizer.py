@@ -112,6 +112,7 @@ class categorizer(SkimmerABC):
         ttbar_category=True,
         btag_eff=False,
         save_skim_nosysts=False,
+        syst_variation="nominal",
     ):
         super().__init__()
 
