@@ -121,6 +121,7 @@ class categorizer(SkimmerABC):
         self._nano_version = nano_version
         self._systematics = systematics
         self._skip_syst = save_skim_nosysts
+        self._syst_variation = syst_variation
         self._save_skim = save_skim
         if self._skip_syst:
             self._save_skim = True
@@ -180,30 +181,7 @@ class categorizer(SkimmerABC):
         )
 
     def process(self, events):
-
-        # process only nominal case
-        if self._skip_syst or not self._save_skim or not hasattr(events, "genWeight"):
-            return {"nominal": self.process_shift(events, "nominal")}
-
-        """
-        Add `Up and Down` to total list of energy variations
-        Muon Energy: `MuonPTScale and MuonPTResolution` defined in mupt_variations
-        Jet Energy: `JES, JER, UES` defined in jerc_variations
-        """
-        jes_sources = [i for i in jes_reducedsources["correlated"] + jes_reducedsources["both"]] + [f"{i}_{self._year[:4]}" for i in jes_reducedsources["uncorrelated"] + jes_reducedsources["both"]]
-        
-        total_variations = (
-            ["nominal"]
-            + [f"{var}_{dir}" for x in jerc_variations for var in ([x] if x != "JES" else (f"{x}_{source}" for source in jes_sources)) for dir in ["Up", "Down"]]
-            + [f"{var}_{dir}" for var in mupt_variations for dir in ["Up", "Down"]]
-            + [f"{var}_{dir}" for var in egm_variations for dir in ["Up", "Down"]]
-        )
-
-        """
-        run processor for each shift defined in total_variations
-        return output as dict {variation: output}
-        """
-        return {var: self.process_shift(events, var) for var in total_variations}
+        return {var: self.process_shift(events, self._syst_variation)}
 
     def add_common_weights(self, weights, events, dataset):
         """
