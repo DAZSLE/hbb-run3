@@ -62,7 +62,7 @@ def loose_muons(muons: MuonArray, pt_type):
 def highpt_muons(muons: MuonArray, pt_type):
     
     sel = (
-        (getattr(muons, pt_type) > 30)
+        (getattr(muons, pt_type) > 50)
         & (np.abs(muons.eta) < 2.4)
         & (muons.highPtId == 2) #1=pass tracker highPtId, 2=pass global highPtId
         & (muons.isGlobal)
