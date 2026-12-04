@@ -364,7 +364,7 @@ def apply_jerc(jets, jet_type: str, year: str, isRealData: bool):
         jet_type=f"{jet_type}PFPuppi",
         jec_level="L1L2L3Res",
         jer_tag=None if isRealData else jer_eras[year],
-        unc_sources=jes_unc_sources
+        unc_sources=None if isRealData else jes_unc_sources
     )
     
     jet_factory = CorrectedJetsFactory(jec_name_map, jec_stack)
