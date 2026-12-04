@@ -363,7 +363,7 @@ def apply_jerc(jets, jet_type: str, year: str, isRealData: bool):
         data_type="DATA" if isRealData else "MC",
         jet_type=f"{jet_type}PFPuppi",
         jec_level="L1L2L3Res",
-        jer_tag=jer_eras[year],
+        jer_tag=None if isRealData else jer_eras[year],
         unc_sources=jes_unc_sources
     )
     
