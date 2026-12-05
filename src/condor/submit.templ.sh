@@ -31,6 +31,7 @@ echo "https://github.com/DAZSLE/hbb-run3/commit/$${commithash}" > commithash.txt
 
 pip install -e .
 pip install xgboost
+pip install git+https://github.com/scikit-hep/coffea.git
 python3 -m pip install --user "tritonclient[grpc]"
 
 # run code
@@ -38,11 +39,11 @@ if [[ $BDT == True ]]; then
     echo "BDT option enabled!"
     if [[ $ttbar_category == True ]]; then
     echo "TTBar category option enabled!"
-        python -u -W ignore $script --BDT --ttbar_category --year $year --starti $starti --endi $endi --samples $sample --subsamples $subsample --nano-version ${nano_version} --${run_mode}
+        python -u -W ignore $script --BDT --ttbar_category --year $year --starti $starti --endi $endi --samples $sample --subsamples $subsample --nano-version ${nano_version} --${run_mode}  --syst_variation ${syst_variation}
     else
-        python -u -W ignore $script --BDT --year $year --starti $starti --endi $endi --samples $sample --subsamples $subsample --nano-version ${nano_version} --${run_mode}
+        python -u -W ignore $script --BDT --year $year --starti $starti --endi $endi --samples $sample --subsamples $subsample --nano-version ${nano_version} --${run_mode}  --syst_variation ${syst_variation}
 else
-    python -u -W ignore $script --year $year --starti $starti --endi $endi --samples $sample --subsamples $subsample --nano-version ${nano_version} --${run_mode}
+    python -u -W ignore $script --year $year --starti $starti --endi $endi --samples $sample --subsamples $subsample --nano-version ${nano_version} --${run_mode}  --syst_variation ${syst_variation}
 fi
 # Move final output to EOS
 # This new logic recursively copies the region directories created by the processor
