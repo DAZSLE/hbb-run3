@@ -38,10 +38,11 @@ python3 -m pip install --user "tritonclient[grpc]"
 if [[ $BDT == True ]]; then
     echo "BDT option enabled!"
     if [[ $ttbar_category == True ]]; then
-    echo "TTBar category option enabled!"
+        echo "TTBar category option enabled!"
         python -u -W ignore $script --BDT --ttbar_category --year $year --starti $starti --endi $endi --samples $sample --subsamples $subsample --nano-version ${nano_version} --${run_mode}  --syst_variation ${syst_variation}
     else
         python -u -W ignore $script --BDT --year $year --starti $starti --endi $endi --samples $sample --subsamples $subsample --nano-version ${nano_version} --${run_mode}  --syst_variation ${syst_variation}
+    fi
 else
     python -u -W ignore $script --year $year --starti $starti --endi $endi --samples $sample --subsamples $subsample --nano-version ${nano_version} --${run_mode}  --syst_variation ${syst_variation}
 fi

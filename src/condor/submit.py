@@ -106,10 +106,10 @@ def main(args):
 
                     prefix = f"{args.year}_{subsample}"
                     localcondor = f"{local_dir}/{prefix}_{j}_{syst_var}.jdl"
-                    jdl_args = {"dir": local_dir, "prefix": prefix, "jobid": j, "proxy": proxy}
+                    jdl_args = {"dir": local_dir, "prefix": prefix, "jobid": j, "proxy": proxy, "syst_variation": syst_var}
                     write_template(jdl_templ, localcondor, jdl_args)
 
-                    localsh = f"{local_dir}/{prefix}_{j}.sh"
+                    localsh = f"{local_dir}/{prefix}_{j}_{syst_var}.sh"
                     sh_args = {
                         "branch": args.git_branch,
                         "script": args.script,
