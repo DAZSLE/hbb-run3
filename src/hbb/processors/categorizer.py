@@ -39,6 +39,7 @@ from hbb.taggers import b_taggers
 
 from .GenSelection import (
     bosonFlavor,
+    gen_selection_GJets,
     gen_selection_Hbb,
     gen_selection_V,
     gen_selection_Vg,
@@ -79,6 +80,9 @@ gen_selection_dict = {
     # leptonic V+gamma: photon only (gen & LHE); no hadronic V->qq reco
     "DYGto2LG-": gen_selection_Vg_leptonic,
     "WGtoLNuG-": gen_selection_Vg_leptonic,
+    # photon+jets, LHE photon-pT binned (2022/23: GJ_PTG-*, 2024: GJ_Bin-PTG-*)
+    "GJ_PTG-": gen_selection_GJets,
+    "GJ_Bin-PTG-": gen_selection_GJets,
 }
 
 
