@@ -118,10 +118,11 @@ def set_ak4jets(jets: JetArray, isRealData: bool, year: str, nano_version: str, 
 
         jets["jetidtight"] = jetidtight
         jets["jetidtightlepveto"] = jetidtightlepveto
-        jets["muonSubtrDeltaPhi"] = ak.broadcast_arrays(ak.zeros_like(event_run), jets.pt)[0]
     else:
         jets = correct_jetid(jets, "AK4", year)
 
+    if not "v15" in nano_version:
+        jets["muonSubtrDeltaPhi"] = ak.broadcast_arrays(ak.zeros_like(event_run), jets.pt)[0]
     # TODO: Add PNet pt regression
 
     # jerc variables
@@ -164,7 +165,6 @@ def set_ak8jets(fatjets: FatJetArray, isRealData: bool, year: str, nano_version:
 
     if "v12" in nano_version:
         fatjets["jetidtight"] = fatjets.isTight
-        fatjets["muonSubtrDeltaPhi"] = ak.broadcast_arrays(ak.zeros_like(event_run), fatjets.pt)[0]
     else:
         fatjets = correct_jetid(fatjets, "AK8", year)
 
@@ -196,6 +196,9 @@ def set_ak8jets(fatjets: FatJetArray, isRealData: bool, year: str, nano_version:
 
         fatjets["ParTmassGeneric_rho"] = 2 * np.log(fatjets.ParTmassGeneric / fatjets.pt)
         fatjets["ParTmassX2p_rho"] = 2 * np.log(fatjets.ParTmassX2p / fatjets.pt)
+        
+    if not "v15" in nano_version:
+        fatjets["muonSubtrDeltaPhi"] = ak.broadcast_arrays(ak.zeros_like(event_run), fatjets.pt)[0]
 
     fatjets["msd"] = fatjets.msoftdrop
     fatjets["qcdrho"] = 2 * np.log(fatjets.msd / fatjets.pt)
