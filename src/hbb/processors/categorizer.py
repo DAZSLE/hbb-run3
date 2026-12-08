@@ -1110,10 +1110,28 @@ class categorizer(SkimmerABC):
                                     if isRealData
                                     else weights_dict_gamma["weight"]
                                 )
+                                # only what the Z+gamma fit reads on top of energy_var_array:
+                                # photon pT/phi, jet phi and MET for the selection, the two photon
+                                # triggers, and the LHE photon pT for the V+gamma stitching
+                                zgamma_shift_vars = {
+                                    k: output_array[k]
+                                    for k in (
+                                        "Photon0_pt",
+                                        "Photon0_phi",
+                                        "FatJet0_phi",
+                                        "MET",
+                                        "Photon200",
+                                        "Photon110EB_TightID_TightIso",
+                                    )
+                                    if k in output_array
+                                }
+                                if "LHEGammaPt" in gen_variables:
+                                    zgamma_shift_vars["LHEGammaPt"] = gen_variables["LHEGammaPt"]
                                 skim(
                                     region,
                                     ak.zip(
-                                        {**energy_var_array, **weights_dict_gamma}, depth_limit=1
+                                        {**energy_var_array, **zgamma_shift_vars, **weights_dict_gamma},
+                                        depth_limit=1,
                                     ),
                                 )
                             elif region == "control-zmumu":
