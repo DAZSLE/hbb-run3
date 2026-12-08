@@ -118,6 +118,7 @@ def set_ak4jets(jets: JetArray, isRealData: bool, year: str, nano_version: str, 
 
         jets["jetidtight"] = jetidtight
         jets["jetidtightlepveto"] = jetidtightlepveto
+        jets["muonSubtrDeltaPhi"] = ak.broadcast_arrays(ak.zeros_like(event_run), jets.pt)[0]
     else:
         jets = correct_jetid(jets, "AK4", year)
 
@@ -163,6 +164,7 @@ def set_ak8jets(fatjets: FatJetArray, isRealData: bool, year: str, nano_version:
 
     if "v12" in nano_version:
         fatjets["jetidtight"] = fatjets.isTight
+        fatjets["muonSubtrDeltaPhi"] = ak.broadcast_arrays(ak.zeros_like(event_run), fatjets.pt)[0]
     else:
         fatjets = correct_jetid(fatjets, "AK8", year)
 
