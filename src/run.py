@@ -66,7 +66,7 @@ def run(year: str, fileset: dict, args: argparse.Namespace):
         recalculate_steps=False,
         files_per_batch=1,
         file_exceptions=(OSError,),
-        step_size=20_000,
+        step_size=100_000,
         save_form=False,
         uproot_options={
             "xrootd_handler": uproot.source.xrootd.MultithreadedXRootDSource,
@@ -93,11 +93,12 @@ def run(year: str, fileset: dict, args: argparse.Namespace):
         skim_outpath="outparquet",
         btag_eff=args.btag_eff,
         save_skim_nosysts=args.save_skim_nosysts,
+        syst_variation=args.syst_variation
     )
 
     full_tg, rep = apply_to_fileset(
         data_manipulation=p,
-        fileset=max_chunks(preprocessed_available, 300),
+        fileset=preprocessed_available,
         schemaclass=nanoevents.NanoAODSchema,
         uproot_options={
             "allow_read_errors_with_report": (OSError, KeyError),
@@ -242,6 +243,12 @@ if __name__ == "__main__":
         action="store_true",
         help="Adds a ttbar category to the categorization",
         default=False,
+    )
+    parser.add_argument(
+        "--syst_variation",
+        type=str,
+        default="nominal",
+        help="Systematic variation to be performed, ie JERCs, muPT, egmPT. (In order to help with job memory)"
     )
     group = parser.add_mutually_exclusive_group()
     group.add_argument(
