@@ -385,6 +385,9 @@ class categorizer(SkimmerABC):
         if shift_name != "nominal" and not any(obj in shift_name for obj in ["Muon", "Electron", "Photon"]):
             var, direction = shift_name.rsplit("_", 1)
             attr = var if "JES_" in var else jerc_variations[var]
+            # shifts are labelled by calendar year (correlated across eras); JSON sources are per era (e.g. _2023BPix)
+            if "JES_" in var and var.endswith(f"_{self._year[:4]}"):
+                attr = var[: -len(self._year[:4])] + self._year
             if any(ij in var for ij in ["JES", "JER"]):
                 jets = getattr(getattr(jets, attr), direction.lower())
                 fatjets = getattr(getattr(fatjets, attr), direction.lower())
