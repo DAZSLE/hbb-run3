@@ -42,6 +42,7 @@ from .GenSelection import (
     gen_selection_Hbb,
     gen_selection_V,
     gen_selection_Vg,
+    gen_selection_Vg_leptonic,
     getBosons,
 )
 from .objects import (
@@ -72,7 +73,12 @@ gen_selection_dict = {
     "Hto2B": gen_selection_Hbb,
     "Wto2Q-": gen_selection_V,
     "Zto2Q-": gen_selection_V,
+    # hadronic V+gamma: V->qq reco + gen & LHE photon (LHEGammaPt = stitching variable)
     "ZGto2QG-": gen_selection_Vg,
+    "WGto2QG-": gen_selection_Vg,
+    # leptonic V+gamma: photon only (gen & LHE); no hadronic V->qq reco
+    "DYGto2LG-": gen_selection_Vg_leptonic,
+    "WGtoLNuG-": gen_selection_Vg_leptonic,
 }
 
 
@@ -1104,10 +1110,28 @@ class categorizer(SkimmerABC):
                                     if isRealData
                                     else weights_dict_gamma["weight"]
                                 )
+                                # only what the Z+gamma fit reads on top of energy_var_array:
+                                # photon pT/phi, jet phi and MET for the selection, the two photon
+                                # triggers, and the LHE photon pT for the V+gamma stitching
+                                zgamma_shift_vars = {
+                                    k: output_array[k]
+                                    for k in (
+                                        "Photon0_pt",
+                                        "Photon0_phi",
+                                        "FatJet0_phi",
+                                        "MET",
+                                        "Photon200",
+                                        "Photon110EB_TightID_TightIso",
+                                    )
+                                    if k in output_array
+                                }
+                                if "LHEGammaPt" in gen_variables:
+                                    zgamma_shift_vars["LHEGammaPt"] = gen_variables["LHEGammaPt"]
                                 skim(
                                     region,
                                     ak.zip(
-                                        {**energy_var_array, **weights_dict_gamma}, depth_limit=1
+                                        {**energy_var_array, **zgamma_shift_vars, **weights_dict_gamma},
+                                        depth_limit=1,
                                     ),
                                 )
                             elif region == "control-zmumu":
