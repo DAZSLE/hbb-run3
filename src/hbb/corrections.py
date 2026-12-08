@@ -356,7 +356,7 @@ def apply_jerc(jets, jet_type: str, year: str, isRealData: bool):
     elif jet_type == "AK4":
         cfile = get_pog_json("jet_jec", year)
     
-    jes_unc_sources = [i for i in jes_reducedsources["correlated"] + jes_reducedsources["both"]]  + [f"{i}_{year[:4]}" for i in jes_reducedsources["uncorrelated"] + jes_reducedsources["both"]]
+    jes_unc_sources = [i for i in jes_reducedsources["correlated"] + jes_reducedsources["both"]]  + [f"{i}_{year}" for i in jes_reducedsources["uncorrelated"] + jes_reducedsources["both"]]
     
     jec_stack = CorrectionLibJECStack.from_file(
         cfile,
@@ -386,6 +386,12 @@ def correct_met(met, jets: JetArray, rawMet, jets_CorrT1: JetArray, event_rho, y
     met["MetUnclustEnUpDeltaY"] = dY_up - dY_nom
     
     jets_CorrT1["event_rho"] = ak.broadcast_arrays(event_rho, jets_CorrT1.pt)[0]
+
+    # muonSubtrDeltaPhi only exists in NanoAOD >= v15; default to 0 (no direction change) for older inputs
+    if "muonSubtrDeltaPhi" not in jets.fields:
+        jets["muonSubtrDeltaPhi"] = ak.zeros_like(jets.phi)
+    if "muonSubtrDeltaPhi" not in jets_CorrT1.fields:
+        jets_CorrT1["muonSubtrDeltaPhi"] = ak.zeros_like(jets_CorrT1.phi)
     
     #Only AK4 correctors for MET recalculation
     jec_L1 = CorrectionLibJEC(cset[f"{jec_eras[year]}_MC_L1FastJet_AK4PFPuppi"])

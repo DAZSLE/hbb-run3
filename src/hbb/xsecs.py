@@ -88,9 +88,8 @@ xsecs["TbarBQto2Q-t-channel-4FS"] = 145.0 * 0.667
 # Higgs
 xsecs["GluGluHto2B_M-125"] = 51.53 * BR_HBB  # 29.93
 xsecs["GluGluHto2C_M-125"] = 51.53 * BR_HCC  # 29.93
-# SX: took XSDB NLO number (0.5246) and multiplied it by the NNLO/NLO ratio for inclusive ggH from 13 TeV
-xsecs["GluGluHto2B_PT-200_M-125"] = 0.5246 * (43.92 / 27.8) * BR_HBB
-xsecs["GluGluHto2C_PT-200_M-125"] = 0.5247 * (43.92 / 27.8) * BR_HCC
+xsecs["GluGluHto2B_PT-200_M-125"] = 0.5247 * BR_HBB # 0.302
+xsecs["GluGluHto2C_PT-200_M-125"] = 0.5247 * BR_HCC # 0.302
 # https://twiki.cern.ch/twiki/bin/view/LHCPhysics/LHCHWG136TeVxsec_extrap
 xsecs["VBFHto2B_M-125_dipoleRecoilOn"] = 4.078 * BR_HBB  # 2.34
 xsecs["VBFHto2B_M-125"] = 4.078 * BR_HBB  # 2.34

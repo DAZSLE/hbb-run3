@@ -175,3 +175,16 @@ def gen_selection_Vg_leptonic(
     leptons/neutrinos here, not quarks), storing just LHEGammaPt, the stitching variable.
     """
     return {**gen_photon_lhe(events)}
+
+
+def gen_selection_GJets(
+    events: NanoEventsArray,
+    fatjets: FatJetArray,  # noqa: ARG001
+):
+    """Photon+jets (GJ_PTG-*, GJ_Bin-PTG-*): LHE photon pT only.
+
+    The GJets samples are binned in photon pT at LHE level (PTG-20to100/100to200/...),
+    so LHEGammaPt is the variable to stitch / check the bin boundaries on. No boson to
+    reconstruct here.
+    """
+    return {**gen_photon_lhe(events)}

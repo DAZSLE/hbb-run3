@@ -39,6 +39,7 @@ from hbb.taggers import b_taggers
 
 from .GenSelection import (
     bosonFlavor,
+    gen_selection_GJets,
     gen_selection_Hbb,
     gen_selection_V,
     gen_selection_Vg,
@@ -79,6 +80,9 @@ gen_selection_dict = {
     # leptonic V+gamma: photon only (gen & LHE); no hadronic V->qq reco
     "DYGto2LG-": gen_selection_Vg_leptonic,
     "WGtoLNuG-": gen_selection_Vg_leptonic,
+    # photon+jets, LHE photon-pT binned (2022/23: GJ_PTG-*, 2024: GJ_Bin-PTG-*)
+    "GJ_PTG-": gen_selection_GJets,
+    "GJ_Bin-PTG-": gen_selection_GJets,
 }
 
 
@@ -381,6 +385,9 @@ class categorizer(SkimmerABC):
         if shift_name != "nominal" and not any(obj in shift_name for obj in ["Muon", "Electron", "Photon"]):
             var, direction = shift_name.rsplit("_", 1)
             attr = var if "JES_" in var else jerc_variations[var]
+            # shifts are labelled by calendar year (correlated across eras); JSON sources are per era (e.g. _2023BPix)
+            if "JES_" in var and var.endswith(f"_{self._year[:4]}"):
+                attr = var[: -len(self._year[:4])] + self._year
             if any(ij in var for ij in ["JES", "JER"]):
                 jets = getattr(getattr(jets, attr), direction.lower())
                 fatjets = getattr(getattr(fatjets, attr), direction.lower())
