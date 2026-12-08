@@ -356,7 +356,7 @@ def apply_jerc(jets, jet_type: str, year: str, isRealData: bool):
     elif jet_type == "AK4":
         cfile = get_pog_json("jet_jec", year)
     
-    jes_unc_sources = [i for i in jes_reducedsources["correlated"] + jes_reducedsources["both"]]  + [f"{i}_{year[:4]}" for i in jes_reducedsources["uncorrelated"] + jes_reducedsources["both"]]
+    jes_unc_sources = [i for i in jes_reducedsources["correlated"] + jes_reducedsources["both"]]  + [f"{i}_{year}" for i in jes_reducedsources["uncorrelated"] + jes_reducedsources["both"]]
     
     jec_stack = CorrectionLibJECStack.from_file(
         cfile,
