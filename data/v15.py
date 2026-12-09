@@ -337,9 +337,11 @@ def get_datasets():
                 # "VBFWtoLNu": "",
             },
         },
-        "2025": { #TODO DOUBLE CHECK RUNS BEFORE ADDING 2025 TO ANALYSIS WORKFLOW
+        "2025": {  # JetMET C/F v1+v2 cross-checked against HH4b; Muon/EGamma C/F v1 not yet checked on DAS
             "JetMET": {
                 "JetMET_Run2025C": [
+                    "/JetMET0/Run2025C-PromptReco-v1/NANOAOD",
+                    "/JetMET1/Run2025C-PromptReco-v1/NANOAOD",
                     "/JetMET0/Run2025C-PromptReco-v2/NANOAOD",
                     "/JetMET1/Run2025C-PromptReco-v2/NANOAOD",
                 ],
@@ -352,6 +354,8 @@ def get_datasets():
                     "/JetMET1/Run2025E-PromptReco-v1/NANOAOD",
                 ],
                 "JetMET_Run2025F": [
+                    "/JetMET0/Run2025F-PromptReco-v1/NANOAOD",
+                    "/JetMET1/Run2025F-PromptReco-v1/NANOAOD",
                     "/JetMET0/Run2025F-PromptReco-v2/NANOAOD",
                     "/JetMET1/Run2025F-PromptReco-v2/NANOAOD",
                 ],
