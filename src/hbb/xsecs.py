@@ -4,7 +4,7 @@ Cross Sections for 13.6 TeV
 
 from __future__ import annotations
 
-BR_WQQ = 0.676
+BR_WQQ = 0.6741
 BR_WLNU = 0.324
 BR_ZQQ = 0.69911
 BR_ZLNU = 0.27107
@@ -47,9 +47,9 @@ xsecs["QCD_HT-2000"] = 25.78
 # https://twiki.cern.ch/twiki/bin/view/LHCPhysics/TtbarNNLO
 # cross check these?
 # https://cms.cern.ch/iCMS/analysisadmin/cadilines?line=TOP-22-012
-xsecs["TTto4Q"] = 923.6 * 0.667 * 0.667  # = 410.89  (762.1)
-xsecs["TTto2L2Nu"] = 923.6 * 0.333 * 0.333  # = 102.41 (96.9)
-xsecs["TTtoLNu2Q"] = 923.6 * 2 * (0.667 * 0.333)  # = 410.28 (404.0)
+xsecs["TTto4Q"] = 923.6 * BR_WQQ * BR_WQQ
+xsecs["TTto2L2Nu"] = 923.6 * BR_WLNU * BR_WLNU
+xsecs["TTtoLNu2Q"] = 923.6 * 2 * (BR_WQQ * BR_WLNU)  
 
 # Diboson
 xsecs["WW"] = 116.8  #  173.4 (116.8 at NNLO)
@@ -82,13 +82,14 @@ xsecs["TbarWplusto2L2Nu"] = 87.9 / 2 * (0.667 * BR_WQQ + 0.333 * BR_WLNU)
 # https://twiki.cern.ch/twiki/bin/view/LHCPhysics/SingleTopNNLORef#Single_top_t_channel
 xsecs["TbarBQ_t-channel_4FS"] = 87.2
 xsecs["TBbarQ_t-channel_4FS"] = 145.0
+xsecs["TBbarQto2Q-t-channel-4FS"] = 87.2 * 0.667
+xsecs["TbarBQto2Q-t-channel-4FS"] = 145.0 * 0.667
 
 # Higgs
 xsecs["GluGluHto2B_M-125"] = 51.53 * BR_HBB  # 29.93
 xsecs["GluGluHto2C_M-125"] = 51.53 * BR_HCC  # 29.93
-# SX: took XSDB NLO number (0.5246) and multiplied it by the NNLO/NLO ratio for inclusive ggH from 13 TeV
-xsecs["GluGluHto2B_PT-200_M-125"] = 0.5246 * (43.92 / 27.8) * BR_HBB
-xsecs["GluGluHto2C_PT-200_M-125"] = 0.5247 * (43.92 / 27.8) * BR_HCC
+xsecs["GluGluHto2B_PT-200_M-125"] = 0.5247 * BR_HBB # 0.302
+xsecs["GluGluHto2C_PT-200_M-125"] = 0.5247 * BR_HCC # 0.302
 # https://twiki.cern.ch/twiki/bin/view/LHCPhysics/LHCHWG136TeVxsec_extrap
 xsecs["VBFHto2B_M-125_dipoleRecoilOn"] = 4.078 * BR_HBB  # 2.34
 xsecs["VBFHto2B_M-125"] = 4.078 * BR_HBB  # 2.34

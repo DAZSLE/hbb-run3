@@ -26,19 +26,24 @@ from hbb.corrections import (
     apply_jerc,
     correct_met,
     correct_muons,
+    correct_egm_obj,
     get_jetveto_event,
     lumiMasks,
     mupt_variations,
+    egm_variations
 )
-from hbb.jerc_eras import jerc_variations, run_map
+from hbb.common_vars import norm_preserving_weights
+from hbb.jerc_eras import jerc_variations, jes_reducedsources
 from hbb.processors.SkimmerABC import SkimmerABC
 from hbb.taggers import b_taggers
 
 from .GenSelection import (
     bosonFlavor,
+    gen_selection_GJets,
     gen_selection_Hbb,
     gen_selection_V,
     gen_selection_Vg,
+    gen_selection_Vg_leptonic,
     getBosons,
 )
 from .objects import (
@@ -69,7 +74,15 @@ gen_selection_dict = {
     "Hto2B": gen_selection_Hbb,
     "Wto2Q-": gen_selection_V,
     "Zto2Q-": gen_selection_V,
+    # hadronic V+gamma: V->qq reco + gen & LHE photon (LHEGammaPt = stitching variable)
     "ZGto2QG-": gen_selection_Vg,
+    "WGto2QG-": gen_selection_Vg,
+    # leptonic V+gamma: photon only (gen & LHE); no hadronic V->qq reco
+    "DYGto2LG-": gen_selection_Vg_leptonic,
+    "WGtoLNuG-": gen_selection_Vg_leptonic,
+    # photon+jets, LHE photon-pT binned (2022/23: GJ_PTG-*, 2024: GJ_Bin-PTG-*)
+    "GJ_PTG-": gen_selection_GJets,
+    "GJ_Bin-PTG-": gen_selection_GJets,
 }
 
 
@@ -109,6 +122,7 @@ class categorizer(SkimmerABC):
         ttbar_category=True,
         btag_eff=False,
         save_skim_nosysts=False,
+        syst_variation="nominal",
     ):
         super().__init__()
 
@@ -118,6 +132,7 @@ class categorizer(SkimmerABC):
         self._nano_version = nano_version
         self._systematics = systematics
         self._skip_syst = save_skim_nosysts
+        self._syst_variation = syst_variation
         self._save_skim = save_skim
         if self._skip_syst:
             self._save_skim = True
@@ -130,6 +145,8 @@ class categorizer(SkimmerABC):
             self._btagger = "btagUParTAK4B"
         self._btag_cut = b_taggers[self._year]["AK4"][self._btagger][self._btag_wp]
         self._mupt_type = "ptcorr"
+        self._elept_type = "ptcorr"
+        self._phopt_type = "ptcorr"
         if self._evaluate_BDT and self._ttbar_category:
             self.bdt_model = get_BDT_model("src/hbb/data/BatchedBDT_4Cat_22to24_26Nov23_NoQvG_NoParT.json")
         elif self._evaluate_BDT and not self._ttbar_category:
@@ -152,6 +169,8 @@ class categorizer(SkimmerABC):
             "sumw": {},
             "sumw_pdf": {},
             "sumw_scalevar": {},
+            # sums of the common MC weights (no selection) for the norm-preserving variations
+            "sumw_normpres": {},
             "cutflow": Hist.new.StrCat([], growth=True, name="region", label="Region")
             .StrCat([], growth=True, name="dataset", label="Dataset")
             .Reg(15, 0, 15, name="cut", label="Cut index")
@@ -173,27 +192,7 @@ class categorizer(SkimmerABC):
         )
 
     def process(self, events):
-
-        # process only nominal case
-        if self._skip_syst or not self._save_skim or not hasattr(events, "genWeight"):
-            return {"nominal": self.process_shift(events, "nominal")}
-
-        """
-        Add `Up and Down` to total list of energy variations
-        Muon Energy: `MuonPTScale and MuonPTResolution` defined in mupt_variations
-        Jet Energy: `JES, JER, UES` defined in jerc_variations
-        """
-        total_variations = (
-            ["nominal"]
-            + [f"{var}_{dir}" for var in jerc_variations for dir in ["Up", "Down"]]
-            + [f"{var}_{dir}" for var in mupt_variations for dir in ["Up", "Down"]]
-        )
-
-        """
-        run processor for each shift defined in total_variations
-        return output as dict {variation: output}
-        """
-        return {var: self.process_shift(events, var) for var in total_variations}
+        return {self._syst_variation: self.process_shift(events, self._syst_variation)}
 
     def add_common_weights(self, weights, events, dataset):
         """
@@ -313,7 +312,7 @@ class categorizer(SkimmerABC):
 
         dataset = events.metadata["dataset"]
         isRealData = not hasattr(events, "genWeight")
-        selection = PackedSelection()
+        selection = PackedSelection(dtype="uint64")
         output = self.make_output() if not self._btag_eff else self.make_btag_output()
         weights = Weights(None, storeIndividual=True)
         if shift_name == "nominal" and not isRealData and not self._btag_eff:
@@ -352,19 +351,11 @@ class categorizer(SkimmerABC):
         selection.add("metfilter", metfilter)
         del metfilter
 
-        mc_run = "mc"
-        if isRealData:
-            for keys, value in run_map.items():
-                if any(k in dataset for k in keys):
-                    mc_run = value
-                    break
-        jec_key = f"{self._year}_{mc_run}"
-
         fatjets = set_ak8jets(
-            events.FatJet, isRealData, self._year, self._nano_version, events.Rho.fixedGridRhoFastjetAll
+            events.FatJet, isRealData, self._year, self._nano_version, events.Rho.fixedGridRhoFastjetAll, events.run
         )
         jets = set_ak4jets(
-            events.Jet, isRealData, self._year, self._nano_version, events.Rho.fixedGridRhoFastjetAll
+            events.Jet, isRealData, self._year, self._nano_version, events.Rho.fixedGridRhoFastjetAll, events.run
         )
 
         if self._nano_version == "v14_private" or self._nano_version == "v15":
@@ -386,15 +377,18 @@ class categorizer(SkimmerABC):
         met = events.PuppiMET
         # Apply jerc corrections to jets, fatjets, and met collections
         if not self._skip_syst:
-            jets = apply_jerc(jets, "AK4", self._year, jec_key)
-            fatjets = apply_jerc(fatjets, "AK8", self._year, jec_key)
-            met = correct_met(met, jets)  # PuppiMET Recommended for Run3
+            jets = apply_jerc(jets, "AK4", self._year, isRealData)
+            fatjets = apply_jerc(fatjets, "AK8", self._year, isRealData)
+            met = correct_met(met, jets, events.RawPuppiMET, events.CorrT1METJet, events.Rho.fixedGridRhoFastjetAll, self._year)  # PuppiMET Recommended for Run3
 
         # Select jets, fatjets, and met collections according to jerc variation shift
-        if shift_name != "nominal" and "Muon" not in shift_name:
-            var, direction = shift_name.split("_")
-            attr = jerc_variations[var]
-            if var in ("JES", "JER"):
+        if shift_name != "nominal" and not any(obj in shift_name for obj in ["Muon", "Electron", "Photon"]):
+            var, direction = shift_name.rsplit("_", 1)
+            attr = var if "JES_" in var else jerc_variations[var]
+            # shifts are labelled by calendar year (correlated across eras); JSON sources are per era (e.g. _2023BPix)
+            if "JES_" in var and var.endswith(f"_{self._year[:4]}"):
+                attr = var[: -len(self._year[:4])] + self._year
+            if any(ij in var for ij in ["JES", "JER"]):
                 jets = getattr(getattr(jets, attr), direction.lower())
                 fatjets = getattr(getattr(fatjets, attr), direction.lower())
                 met = getattr(getattr(met, attr), direction.lower())
@@ -402,7 +396,20 @@ class categorizer(SkimmerABC):
                 met = getattr(getattr(met, attr), direction.lower())
 
         goodfatjets = good_ak8jets(fatjets)
-        goodjets = good_ak4jets(jets)
+        goodjets = good_ak4jets(jets, self._year)
+        
+        bc_jets = jets[
+            (jets.pt > 50)
+            & (jets.eta > -0.5) & (jets.eta < -0.1)
+            & (jets.phi > -2.1) & (jets.phi < -1.8)
+            & (jets.neEmEF > 0.9) & (jets.chEmEF > 0.9)
+            & (jets.delta_phi(met) > 2.9)
+        ]
+        selection.add(
+            "badcrystal",
+            ~(isRealData & (events.run >= 362433) & (events.run <= 367144)
+            & (met.pt > 100) & (ak.num(bc_jets, axis=1) > 0))
+        )
 
         cut_jetveto = get_jetveto_event(jets, self._year)
         selection.add("ak4jetveto", cut_jetveto)
@@ -517,7 +524,13 @@ class categorizer(SkimmerABC):
         ak8_outside_dimuon = goodfatjets[(dR_leadm > 0.8) & (dR_subleadm > 0.8)]
         nak8_zmm = ak.num(ak8_outside_dimuon, axis=1)
 
-        goodelectron = good_electrons(events.Electron)
+        electrons = correct_egm_obj(events.Electron, "electron", self._year, isRealData, self._nano_version, events.run)
+        if shift_name != "nominal" and "Electron" in shift_name:
+            var, dir_in = shift_name.split("_")
+            direction = "dn" if dir_in.lower() == "down" else "up"
+            self._elept_type = f"{egm_variations[var]}_{direction.lower()}"
+            self._elemass_type = f"{egm_variations[var]}_{direction.lower()}"
+        goodelectron = good_electrons(electrons, self._elept_type)
         nelectrons = ak.num(goodelectron, axis=1)
 
         selection.add("noleptons", (nmuons == 0) & (nelectrons == 0))
@@ -536,11 +549,17 @@ class categorizer(SkimmerABC):
         )
         selection.add("muonDphiAK8", abs(ttbarmuon.delta_phi(candidatejet)) > 2 * np.pi / 3)
 
-        goodphotons = good_photons(events.Photon)
+        photons = correct_egm_obj(events.Photon, "photon", self._year, isRealData, self._nano_version, events.run)
+        if shift_name != "nominal" and "Photon" in shift_name:
+            var, dir_in = shift_name.split("_")
+            direction = "dn" if dir_in.lower() == "down" else "up"
+            self._phopt_type = f"{egm_variations[var]}_{direction.lower()}"
+            self._phomass_type = f"{egm_variations[var]}_{direction.lower()}"
+        goodphotons = good_photons(photons, self._phopt_type)
         nphotons = ak.num(goodphotons, axis=1)
 
-        ntightphotons = ak.num(tight_photons(events.Photon), axis=1)
-        vgammaphoton = ak.firsts(tight_photons(events.Photon))
+        ntightphotons = ak.num(tight_photons(photons, self._phopt_type), axis=1)
+        vgammaphoton = ak.firsts(tight_photons(photons, self._phopt_type))
 
         selection.add("onephoton", (nphotons == 1))
         selection.add("atleastonephoton", (ntightphotons >= 1))
@@ -631,6 +650,16 @@ class categorizer(SkimmerABC):
         else:
 
             self.add_common_weights(weights, events, dataset)
+            if shift_name == "nominal" and not self._skip_syst:
+                # Before any selection: sum of the common weights (genweight, pileup, PS, ...) for
+                # the nominal and for each up/down of the norm-preserving weights, so that each
+                # variation can be renormalised to the nominal total in post-processing.
+                output["sumw_normpres"]["nominal"] = ak.sum(weights.weight())
+                for name in norm_preserving_weights:
+                    for direction in ("Up", "Down"):
+                        modifier = f"{name}{direction}"
+                        if modifier in weights.variations:
+                            output["sumw_normpres"][modifier] = ak.sum(weights.weight(modifier=modifier))
             # signal regions
             btag_SF = self.add_region_weights(
                 "signal", weights, events, btag_jets=ak4_outside_ak8
@@ -686,6 +715,7 @@ class categorizer(SkimmerABC):
                 "trigger",
                 "lumimask",
                 "metfilter",
+                "badcrystal",
                 "ak4jetveto",
                 "minjetkin",
                 "antiak4btagMedium",
@@ -702,6 +732,7 @@ class categorizer(SkimmerABC):
                 "muontrigger",
                 "lumimask",
                 "metfilter",
+                "badcrystal",
                 "ak4jetveto",
                 "minjetkin",
                 "ak4btagMedium08",
@@ -713,6 +744,7 @@ class categorizer(SkimmerABC):
                 "egammatrigger",
                 "lumimask",
                 "metfilter",
+                "badcrystal",
                 "minjetkin_zgamma",
                 "atleastonephoton",
                 "antiak4btagMedium",
@@ -721,6 +753,7 @@ class categorizer(SkimmerABC):
                 "muontrigger",
                 "lumimask",
                 "metfilter",
+                "badcrystal",
                 "twoloosemuon",
                 "twomuon_zmm",
                 "muonkin_leadzmm",
@@ -741,7 +774,7 @@ class categorizer(SkimmerABC):
                     {"signal-ttbar-BDT": signal_all.copy() + ["BDTisTTbar"]}
                 )
 
-        btag_eff_cuts = [x for x in regions["signal-all"] if x not in ["antiak4btagMedium", "antiak4btagMediumOppHem", "ak4btagMedium08"]]
+        btag_eff_cuts = [x for x in signal_all if x not in ["antiak4btagMedium", "antiak4btagMediumOppHem", "ak4btagMedium08"]]
 
         tic = time.time()
 
@@ -816,9 +849,13 @@ class categorizer(SkimmerABC):
                 "FatJet1_pnetTXgg": subleadingjet.particleNet_XggVsQCD,
                 "VBFPair_mjj": vbf_mjj,
                 "VBFPair_deta": vbf_deta,
-                "Photon0_pt": vgammaphoton.pt,
+                "Photon0_pt": (getattr(vgammaphoton, self._phopt_type)),
                 "Photon0_phi": vgammaphoton.phi,
                 "Photon0_eta": vgammaphoton.eta,
+                "Muon0_pt": (getattr(ttbarmuon, self._mupt_type)),
+                "Muon0_eta": ttbarmuon.eta,
+                "Muon0_phi": ttbarmuon.phi,
+                "Muon0_charge": ttbarmuon.charge,
                 "MET": met.pt,
                 "weight": nominal_weight,
                 "genWeight": gen_weight,
@@ -1080,10 +1117,28 @@ class categorizer(SkimmerABC):
                                     if isRealData
                                     else weights_dict_gamma["weight"]
                                 )
+                                # only what the Z+gamma fit reads on top of energy_var_array:
+                                # photon pT/phi, jet phi and MET for the selection, the two photon
+                                # triggers, and the LHE photon pT for the V+gamma stitching
+                                zgamma_shift_vars = {
+                                    k: output_array[k]
+                                    for k in (
+                                        "Photon0_pt",
+                                        "Photon0_phi",
+                                        "FatJet0_phi",
+                                        "MET",
+                                        "Photon200",
+                                        "Photon110EB_TightID_TightIso",
+                                    )
+                                    if k in output_array
+                                }
+                                if "LHEGammaPt" in gen_variables:
+                                    zgamma_shift_vars["LHEGammaPt"] = gen_variables["LHEGammaPt"]
                                 skim(
                                     region,
                                     ak.zip(
-                                        {**energy_var_array, **weights_dict_gamma}, depth_limit=1
+                                        {**energy_var_array, **zgamma_shift_vars, **weights_dict_gamma},
+                                        depth_limit=1,
                                     ),
                                 )
                             elif region == "control-zmumu":
