@@ -337,7 +337,7 @@ def get_datasets():
                 # "VBFWtoLNu": "",
             },
         },
-        "2025": {  # JetMET C/F v1+v2 cross-checked against HH4b; Muon/EGamma C/F v1 not yet checked on DAS
+        "2025": {  # PPD table: eras C-G; prompt data -> include all processing versions (v1+v2)
             "JetMET": {
                 "JetMET_Run2025C": [
                     "/JetMET0/Run2025C-PromptReco-v1/NANOAOD",
@@ -366,6 +366,10 @@ def get_datasets():
             },
             "EGamma": {
                 "EGamma_Run2025C": [
+                    "/EGamma0/Run2025C-PromptReco-v1/NANOAOD",
+                    "/EGamma1/Run2025C-PromptReco-v1/NANOAOD",
+                    "/EGamma2/Run2025C-PromptReco-v1/NANOAOD",
+                    "/EGamma3/Run2025C-PromptReco-v1/NANOAOD",
                     "/EGamma0/Run2025C-PromptReco-v2/NANOAOD",
                     "/EGamma1/Run2025C-PromptReco-v2/NANOAOD",
                     "/EGamma2/Run2025C-PromptReco-v2/NANOAOD",
@@ -384,6 +388,10 @@ def get_datasets():
                     "/EGamma3/Run2025E-PromptReco-v1/NANOAOD",
                 ],
                 "EGamma_Run2025F": [
+                    "/EGamma0/Run2025F-PromptReco-v1/NANOAOD",
+                    "/EGamma1/Run2025F-PromptReco-v1/NANOAOD",
+                    "/EGamma2/Run2025F-PromptReco-v1/NANOAOD",
+                    "/EGamma3/Run2025F-PromptReco-v1/NANOAOD",
                     "/EGamma0/Run2025F-PromptReco-v2/NANOAOD",
                     "/EGamma1/Run2025F-PromptReco-v2/NANOAOD",
                     "/EGamma2/Run2025F-PromptReco-v2/NANOAOD",
@@ -398,6 +406,8 @@ def get_datasets():
             },
             "Muon": {
                 "Muon_Run2025C": [
+                    "/Muon0/Run2025C-PromptReco-v1/NANOAOD",
+                    "/Muon1/Run2025C-PromptReco-v1/NANOAOD",
                     "/Muon0/Run2025C-PromptReco-v2/NANOAOD",
                     "/Muon1/Run2025C-PromptReco-v2/NANOAOD",
                 ],
@@ -410,12 +420,58 @@ def get_datasets():
                     "/Muon1/Run2025E-PromptReco-v1/NANOAOD",
                 ],
                 "Muon_Run2025F": [
+                    "/Muon0/Run2025F-PromptReco-v1/NANOAOD",
+                    "/Muon1/Run2025F-PromptReco-v1/NANOAOD",
                     "/Muon0/Run2025F-PromptReco-v2/NANOAOD",
                     "/Muon1/Run2025F-PromptReco-v2/NANOAOD",
                 ],
                 "Muon_Run2025G": [
                     "/Muon0/Run2025G-PromptReco-v1/NANOAOD",
                     "/Muon1/Run2025G-PromptReco-v1/NANOAOD",
+                ],
+            },
+        },
+        "2026": {  # PPD table (19 Jun 2026): eras B, D; C (low PU / special runs) and A excluded
+            "JetMET": {
+                "JetMET_Run2026B": [
+                    "/JetMET0/Run2026B-PromptReco-v1/NANOAOD",
+                    "/JetMET1/Run2026B-PromptReco-v1/NANOAOD",
+                ],
+                "JetMET_Run2026D": [
+                    "/JetMET0/Run2026D-PromptReco-v1/NANOAOD",
+                    "/JetMET1/Run2026D-PromptReco-v1/NANOAOD",
+                ],
+            },
+            "EGamma": {
+                "EGamma_Run2026B": [
+                    "/EGamma0/Run2026B-PromptReco-v1/NANOAOD",
+                    "/EGamma1/Run2026B-PromptReco-v1/NANOAOD",
+                    "/EGamma2/Run2026B-PromptReco-v1/NANOAOD",
+                    "/EGamma3/Run2026B-PromptReco-v1/NANOAOD",
+                    "/EGamma4/Run2026B-PromptReco-v1/NANOAOD",
+                    "/EGamma5/Run2026B-PromptReco-v1/NANOAOD",
+                ],
+                "EGamma_Run2026D": [
+                    "/EGamma0/Run2026D-PromptReco-v1/NANOAOD",
+                    "/EGamma1/Run2026D-PromptReco-v1/NANOAOD",
+                    "/EGamma2/Run2026D-PromptReco-v1/NANOAOD",
+                    "/EGamma3/Run2026D-PromptReco-v1/NANOAOD",
+                    "/EGamma4/Run2026D-PromptReco-v1/NANOAOD",
+                    "/EGamma5/Run2026D-PromptReco-v1/NANOAOD",
+                ],
+            },
+            "Muon": {
+                "Muon_Run2026B": [
+                    "/Muon0/Run2026B-PromptReco-v1/NANOAOD",
+                    "/Muon1/Run2026B-PromptReco-v1/NANOAOD",
+                    "/Muon2/Run2026B-PromptReco-v1/NANOAOD",
+                    "/Muon3/Run2026B-PromptReco-v1/NANOAOD",
+                ],
+                "Muon_Run2026D": [
+                    "/Muon0/Run2026D-PromptReco-v1/NANOAOD",
+                    "/Muon1/Run2026D-PromptReco-v1/NANOAOD",
+                    "/Muon2/Run2026D-PromptReco-v1/NANOAOD",
+                    "/Muon3/Run2026D-PromptReco-v1/NANOAOD",
                 ],
             },
         },
