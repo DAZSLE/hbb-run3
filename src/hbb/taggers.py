@@ -58,5 +58,29 @@ b_taggers = {
                 }
             }
 
+        },
+    "2025": {
+        "AK4": {
+            "btagUParTAK4B" : {  # same WPs as 2024 (Summer24 MC); update when 2025 WPs exist
+                "L" : 0.0246,
+                "M" : 0.1272,
+                "T" : 0.4648,
+                "XT" : 0.6298,
+                "XXT" : 0.9739
+                }
+            }
+
+        },
+    "2026": {
+        "AK4": {
+            "btagUParTAK4B" : {  # same WPs as 2024 (Summer24 MC); update when 2026 WPs exist
+                "L" : 0.0246,
+                "M" : 0.1272,
+                "T" : 0.4648,
+                "XT" : 0.6298,
+                "XXT" : 0.9739
+                }
+            }
+
         }
 }

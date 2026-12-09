@@ -141,7 +141,7 @@ class categorizer(SkimmerABC):
         self._ttbar_category = ttbar_category
         self._btag_eff = btag_eff
         self._btagger, self._btag_wp = "btagPNetB", "M"
-        if year == "2024":
+        if year in ["2024", "2025", "2026"]:
             self._btagger = "btagUParTAK4B"
         self._btag_cut = b_taggers[self._year]["AK4"][self._btagger][self._btag_wp]
         self._mupt_type = "ptcorr"
@@ -572,7 +572,10 @@ class categorizer(SkimmerABC):
                 '2022EE':2022.5, 
                 '2023':2023, 
                 '2023BPix':2023.5,
-                '2024':2024
+                '2024':2024,
+                # BDT trained on 2022-2024: evaluate 2025/2026 as 2024, matching the shared 2024 MC
+                '2025':2024,
+                '2026':2024,
             }
 
             # Construct BDT input
@@ -863,6 +866,12 @@ class categorizer(SkimmerABC):
                 **egamma_trigger_booleans,
                 **jetmet_trigger_booleans,
             }
+
+            # event ids for 2024 MC only: used to split the 2024 MC between 2024 and 2025/2026 in post-processing
+            if not isRealData and self._year == "2024":
+                output_array["run"] = events.run
+                output_array["luminosityBlock"] = events.luminosityBlock
+                output_array["event"] = events.event
             if self._evaluate_BDT:
                 output_array.update({"BDT_score": bdt_scores})
 

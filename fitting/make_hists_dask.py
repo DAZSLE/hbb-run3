@@ -258,6 +258,7 @@ def main(args):
          transfer_input_files=[
              "../.env", 
              "../src/hbb/utils.py",
+             "../src/hbb/common_vars.py",
              "template_utils.py"
              ],
         log_directory=f"/uscmst1b_scratch/lpc1/3DayLifetime/lzygala",
@@ -318,7 +319,7 @@ def main(args):
 if __name__ == "__main__":
     tick = datetime.now()
     parser = argparse.ArgumentParser(description="Unified Histogram Maker for Signal and CR")
-    parser.add_argument("--year", required=True, choices=["2022", "2022EE", "2023", "2023BPix", "2024"])
+    parser.add_argument("--year", required=True, choices=["2022", "2022EE", "2023", "2023BPix", "2024", "2025", "2026"])
     parser.add_argument("--tag", default=None, help="Tag for the skims directory (e.g., 26Feb03). Required if --data-dir is not provided.")
     parser.add_argument("--setup", required=True, help="Path to setup.json file")
     parser.add_argument("--outdir", default="results", help="Directory to save ROOT files")

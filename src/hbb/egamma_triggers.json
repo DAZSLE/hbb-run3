@@ -23,5 +23,15 @@
         "Photon200",
         "Photon110EB_TightID_TightIso",
         "Photon30EB_TightID_TightIso"
+        ],
+    "2025": [
+        "Photon200",
+        "Photon110EB_TightID_TightIso",
+        "Photon30EB_TightID_TightIso"
+        ],
+    "2026": [
+        "Photon200",
+        "Photon110EB_TightID_TightIso",
+        "Photon30EB_TightID_TightIso"
         ]
 }
