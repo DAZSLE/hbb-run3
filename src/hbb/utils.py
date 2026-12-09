@@ -140,6 +140,54 @@ def get_sum_genweights(data_dir: Path, dataset: str, load_sys_sumweights: bool =
     # print(f"Total sum of weights for all pickles for {dataset}: {total_sumw}")
     return total_sumw, syst_sumw
 
+# --- Shared 2024 MC for 2025/2026 (TEMPORARY: remove once 2025/2026 MC exists) ---
+SHARED_MC_SOURCE_YEAR = "2024"
+SHARED_MC_TARGET_YEARS = ("2025", "2026")
+EVENT_ID_COLUMNS = ["run", "luminosityBlock", "event"]
+
+
+def _get_lumi():
+    try:
+        from hbb.common_vars import LUMI
+    except ImportError:  # condor workers that only receive utils.py + common_vars.py
+        from common_vars import LUMI
+    return LUMI
+
+
+def mc_split_mask(run, lumi, event, half):
+    """Deterministic 50/50 split of MC events by (run + lumi + event) parity.
+
+    Each id is reduced mod 2 before summing, so uint32/uint64 skim dtypes need no cast.
+    Floats are rejected: event numbers exceed 2**53, so a float column has lost the low bit.
+    """
+    parity = 0
+    for name, ids in (("run", run), ("luminosityBlock", lumi), ("event", event)):
+        ids = np.asarray(ids)
+        if not np.issubdtype(ids.dtype, np.integer):
+            raise TypeError(f"{name} must be an integer column for the MC split, got {ids.dtype}")
+        parity = parity + (ids % 2)
+    return parity % 2 == half
+
+
+def get_mc_split_config(year: str | None, split_shared_mc: bool):
+    """Return (source_year, split_half, weight_scale) for the MC of ``year``.
+
+    split_shared_mc=True:
+      2024        -> 2024 MC, parity half 0, x2 (recover the full 2024 yield)
+      2025, 2026  -> 2024 MC, parity half 1, x2 x LUMI[year] / LUMI[2024]
+    split_shared_mc=False: every year uses its own full MC; 2025/2026 raise (no MC of their own).
+    """
+    if year in SHARED_MC_TARGET_YEARS:
+        if not split_shared_mc:
+            raise ValueError(
+                f"{year} has no MC of its own: pass split_shared_mc=True to use half of the "
+                f"{SHARED_MC_SOURCE_YEAR} MC (the other half then goes to {SHARED_MC_SOURCE_YEAR})."
+            )
+        lumi = _get_lumi()
+        return SHARED_MC_SOURCE_YEAR, 1, 2.0 * lumi[year] / lumi[SHARED_MC_SOURCE_YEAR]
+    if year == SHARED_MC_SOURCE_YEAR and split_shared_mc:
+        return year, 0, 2.0
+    return year, None, 1.0
 
 def load_samples(
     data_dir: Path,
@@ -151,7 +199,9 @@ def load_samples(
     variation: str = None,
     load_sys_sumweights: bool = False,
     scalevar_structure: str = "7pt",
-    local_search_transfer = False
+    local_search_transfer = False,
+    year: str = None,
+    split_shared_mc: bool = False,
 ) -> dict[str, pd.DataFrame]:
     """
     Load samples from a specified directory and return them as a dictionary.
@@ -161,15 +211,35 @@ def load_samples(
     :param region: The region to load the parquets from (e.g., "signal-all")
     :param extra_columns: A dictionary where keys are dataset names and values are lists of additional columns to load for that dataset.
     :param filters: A list of filters to apply when loading the datasets.
+    :param year: Year being processed; only needed with split_shared_mc.
+    :param split_shared_mc: If True, 2024 MC is split 50/50 by event parity: 2024 keeps half 0,
+        2025/2026 read the 2024 MC directory and keep half 1, each rescaled to its own lumi.
     :return: A dictionary with dataset/sample names as keys and DataFrames as values.
     """
     events_dict = {}
     for process, datasets in samples.items():
+        is_mc = "data" not in process
+        mc_dir, split_half, weight_scale = data_dir, None, 1.0
+        if is_mc and (split_shared_mc or year in SHARED_MC_TARGET_YEARS):
+            source_year, split_half, weight_scale = get_mc_split_config(year, split_shared_mc)
+            if source_year != year:
+                if Path(data_dir).name != year:
+                    raise ValueError(
+                        f"cannot locate the {source_year} MC: data_dir {data_dir} does not end in /{year}"
+                    )
+                mc_dir = Path(data_dir).parent / source_year
+            print(
+                f"[shared MC] {year} {process}: reading MC from {mc_dir}, "
+                f"keeping parity half {split_half}, weights x {weight_scale:.4f}"
+            )
         events_list = []
         for dataset in datasets:
-            columns_to_load = columns
+            columns_to_load = list(columns)
             if extra_columns and dataset in extra_columns:
                 columns_to_load += extra_columns[dataset]
+            if split_half is not None:
+                columns_to_load += [c for c in EVENT_ID_COLUMNS if c not in columns_to_load]
+            dataset_dir = mc_dir if is_mc else data_dir
 
             # Uncomment to debug
             # print(f"Loading dataset: {dataset}")
@@ -177,9 +247,9 @@ def load_samples(
             # print(list(Path(data_dir / dataset / "parquet").glob(f'{region}*.parquet')))
             # print(f"Columns to load: {columns_to_load}")
 
-            search_path = Path(data_dir / dataset / "parquet" / "nominal" / region)
+            search_path = Path(dataset_dir / dataset / "parquet" / "nominal" / region)
             if variation:
-                search_path = Path(data_dir / dataset /  "parquet" / variation / region)
+                search_path = Path(dataset_dir / dataset /  "parquet" / variation / region)
 
             if local_search_transfer:
                 if Path("./local_parquet/").is_dir():
@@ -191,7 +261,6 @@ def load_samples(
                 search_path = Path(f"./local_parquet/{region}")
 
             print(f"\n[DEBUG] Script is searching in path: {search_path}\n")
-            # --- REPLACE THE OLD 'try' BLOCK WITH THIS ---
             try:
                 # Use os.listdir() which can be more robust on network filesystems
                 if search_path.exists():
@@ -214,15 +283,6 @@ def load_samples(
                     filters=filters,
                     columns=columns_to_load,
                 )
-            # --- END REPLACEMENT ---
-
-            # try:
-            # Load the dataset into a DataFrame
-            #    events = pd.read_parquet(
-            #        list(Path(data_dir / dataset / "parquet").glob(f"{region}*.parquet")),
-            #        filters=filters,
-            #        columns=columns_to_load,
-            #    )
             except pa.lib.ArrowInvalid as e:
                 warnings.warn(f"ArrowInvalid error: {e}. Skipping dataset {dataset}.", stacklevel=2)
                 print("List of columns attempted to load: ", columns_to_load)
@@ -241,7 +301,7 @@ def load_samples(
 
             if "data" not in process:
                 # For MC datasets, we need to normalize the weights
-                sum_genweights, syst_sumweights = get_sum_genweights(data_dir, dataset, load_sys_sumweights, scalevar_structure, local_search_transfer)
+                sum_genweights, syst_sumweights = get_sum_genweights(dataset_dir, dataset, load_sys_sumweights, scalevar_structure, local_search_transfer)
                 print(f"Using sum_genweights for {dataset}: {sum_genweights}")
 
                 events["weight_nonorm"] = events["weight"]
@@ -251,6 +311,21 @@ def load_samples(
                 for n_sumw in syst_sumweights:
                     if load_sys_sumweights or not n_sumw.startswith(("sumweight_pdf_", "sumweight_scalevar_")):
                         events[n_sumw] = syst_sumweights[n_sumw]
+
+                if split_half is not None:
+                    missing = [c for c in EVENT_ID_COLUMNS if c not in events.columns]
+                    if missing:
+                        raise KeyError(f"{dataset}: skim has no {missing}; re-skim with event ids to split the MC")
+                    n_before = len(events)
+                    events = events[
+                        mc_split_mask(events["run"].values, events["luminosityBlock"].values,
+                                      events["event"].values, split_half)
+                    ].copy()
+                    # scale every weight column (systematic weights are read directly in template_utils);
+                    # sum_genWeight / sumweight_* denominators stay those of the full sample
+                    wcols = [c for c in events.columns if c.startswith("weight") or c == "finalWeight"]
+                    events[wcols] = events[wcols] * weight_scale
+                    print(f"[shared MC] {dataset}: kept {len(events)}/{n_before} events (half {split_half})")
             else:
                 # For data, we just keep the weight as is
                 events["weight_nonorm"] = events["weight"]

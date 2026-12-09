@@ -863,6 +863,12 @@ class categorizer(SkimmerABC):
                 **egamma_trigger_booleans,
                 **jetmet_trigger_booleans,
             }
+
+            # event ids for 2024 MC only: used to split the 2024 MC between 2024 and 2025/2026 in post-processing
+            if not isRealData and self._year == "2024":
+                output_array["run"] = events.run
+                output_array["luminosityBlock"] = events.luminosityBlock
+                output_array["event"] = events.event
             if self._evaluate_BDT:
                 output_array.update({"BDT_score": bdt_scores})
 
