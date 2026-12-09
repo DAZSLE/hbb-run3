@@ -22,6 +22,9 @@ xsecs["GJ_PTG-100to200"] = 1396
 xsecs["GJ_PTG-200to400"] = 88.52
 xsecs["GJ_PTG-400to600"] = 3.783
 xsecs["GJ_PTG-600"] = 0.5755
+xsecs["GJ_PTG-100"] = 1527
+xsecs["GJ_PTG-200"] = 94.31
+xsecs["GJ_PTG-400"] = 4.284
 
 # TTGamma: Obtained from XSDB
 xsecs["TTG-1Jets_PTG-10to100"] = 4.216
