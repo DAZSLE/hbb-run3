@@ -572,7 +572,10 @@ class categorizer(SkimmerABC):
                 '2022EE':2022.5, 
                 '2023':2023, 
                 '2023BPix':2023.5,
-                '2024':2024
+                '2024':2024,
+                # BDT trained on 2022-2024: evaluate 2025/2026 as 2024, matching the shared 2024 MC
+                '2025':2024,
+                '2026':2024,
             }
 
             # Construct BDT input
