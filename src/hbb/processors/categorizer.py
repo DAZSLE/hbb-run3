@@ -141,7 +141,7 @@ class categorizer(SkimmerABC):
         self._ttbar_category = ttbar_category
         self._btag_eff = btag_eff
         self._btagger, self._btag_wp = "btagPNetB", "M"
-        if year == "2024":
+        if year in ["2024", "2025", "2026"]:
             self._btagger = "btagUParTAK4B"
         self._btag_cut = b_taggers[self._year]["AK4"][self._btagger][self._btag_wp]
         self._mupt_type = "ptcorr"

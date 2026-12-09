@@ -62,6 +62,9 @@ years = {
     "2023": "Run3-23CSep23-Summer23-NanoAODv12",
     "2023BPix": "Run3-23DSep23-Summer23BPix-NanoAODv12",
     "2024": "Run3-24CDEReprocessingFGHIPrompt-Summer24-NanoAODv15",
+    # PLACEHOLDER: no 2025/2026 POG corrections yet -> use 2024 (data-only running)
+    "2025": "Run3-24CDEReprocessingFGHIPrompt-Summer24-NanoAODv15",
+    "2026": "Run3-24CDEReprocessingFGHIPrompt-Summer24-NanoAODv15",
 }
 
 
@@ -96,6 +99,8 @@ lumiMasks = {
     "2023": build_lumimask("Cert_Collisions2023_366442_370790_Golden.json"),
     "2023BPix": build_lumimask("Cert_Collisions2023_366442_370790_Golden.json"),
     "2024": build_lumimask("Cert_Collisions2024_378981_386951_Golden.json"),
+    "2025": build_lumimask("Cert_Collisions2025_391658_398903_Golden.json"),
+    "2026": build_lumimask("Cert_Collisions2026_401624_403937_golden.json"),
 }
 
 
@@ -274,6 +279,8 @@ def get_jetveto_event(jets: JetArray, year: str):
         "2023": "Summer23Prompt23_RunC_V1",
         "2023BPix": "Summer23BPixPrompt23_RunD_V1",
         "2024": "Summer24Prompt24_RunBCDEFGHI_V1",
+        "2025": "Summer24Prompt24_RunBCDEFGHI_V1",  # PLACEHOLDER: 2024 jet veto map
+        "2026": "Summer24Prompt24_RunBCDEFGHI_V1",  # PLACEHOLDER: 2024 jet veto map
     }[year]
 
     jet_veto = get_veto(j, nj, corr_str) > 0
@@ -562,6 +569,8 @@ def add_photon_weights(weights: Weights, year: str, photons, alt_str: str):
         "2023" : "2023PromptC",
         "2023BPix" : "2023PromptD",
         "2024" : "2024Prompt",
+        "2025" : "2024Prompt",  # PLACEHOLDER
+        "2026" : "2024Prompt",  # PLACEHOLDER
     }
 
     cset = correctionlib.CorrectionSet.from_file(get_pog_json("photon", year))
