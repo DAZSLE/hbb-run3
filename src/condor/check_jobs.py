@@ -12,9 +12,13 @@ from pathlib import Path
 
 import numpy as np
 from colorama import Fore, Style
+import functools
 
 from hbb import run_utils
+from hbb.corrections import mupt_variations, egm_variations
+from hbb.jerc_eras import jerc_variations, jes_reducedsources
 
+MC_NO_VAR = ["QCD", "GJ"]
 
 def print_red(s):
     return print(f"{Fore.RED}{s}{Style.RESET_ALL}")
@@ -23,27 +27,41 @@ def print_red(s):
 def main(args):
     eosdir = f"{args.location}/{args.tag}/{args.year}/"
     samples = Path(eosdir).iterdir()
+    
+    jes_sources = [i for i in jes_reducedsources["correlated"] + jes_reducedsources["both"]] + [f"{i}_{args.year[:4]}" for i in jes_reducedsources["uncorrelated"] + jes_reducedsources["both"]]
+
+    total_variations = (
+        ["_nominal"]
+        + [f"_{var}_{dir}" for x in jerc_variations for var in ([x] if x != "JES" else (f"{x}_{source}" for source in jes_sources)) for dir in ["Up", "Down"]]
+        + [f"_{var}_{dir}" for var in mupt_variations for dir in ["Up", "Down"]]
+        + [f"_{var}_{dir}" for var in egm_variations for dir in ["Up", "Down"]]
+    )
+    
+    def remove_variation(s_in):
+        return functools.reduce(lambda s, sub: str(s).replace(sub, ''), total_variations, s_in)
 
     jdls = [jdl for jdl in Path(f"condor/{args.tag}/").iterdir() if jdl.suffix == ".jdl"]
-    x = [
-            "_".join(str(jdl).split("/")[-1].split("_")[1:-1])
+    x = [ # list of dataset names
+            "_".join(str(remove_variation(jdl)).split("/")[-1].split("_")[1:-1]) # Should be the dataset name
             for jdl in jdls
-            if str(jdl).split("/")[-1].split("_")[0] == args.year
+            if str(jdl).split("/")[-1].split("_")[0] == args.year # Should be the year
         ]
     condor_samples = list(set(x))
     # print(x[0])
     # print(list(set(x)))
     # print("-------------------")
 
-    # jdl_test = str(jdls[0])
-    # print(jdl_test )
-    # print(str(jdl_test ).split("_"))
-    # print(str(jdl_test ).split("/"))
-    # print(str(jdl_test ).split("_")[1].split("/"))
-    # print(str(jdl_test ).split("/")[-1].split("_")[0])
-    # print(int(str(jdl_test )[:-4].split("_")[-1]))
-    # print(str(jdl_test ).split("_")[1].split("/")[-1])
-    # print("_".join(str(jdl_test ).split("/")[-1].split("_")[1:-1]))
+    # jdl_test = str(jdls[2000])
+    # print("1:\t", jdl_test )
+    # print("2:\t", functools.reduce(lambda s, sub: s.replace(sub, ''), total_variations, jdl_test))
+    # print("3:\t", str(jdl_test ).split("_"))
+    # print("4:\t", str(jdl_test ).split("/"))
+    # print("5:\t", str(jdl_test ).split("_")[1].split("/"))
+    # print("6:\t", str(jdl_test ).split("/")[-1].split("_")[0]) # Should be the year
+    # print("7:\t", str(functools.reduce(lambda s, sub: s.replace(sub, ''), total_variations, jdl_test) )[:-4].split("_")[-1]) # Should be the job int
+    # print("8:\t", int(str(functools.reduce(lambda s, sub: s.replace(sub, ''), total_variations, jdl_test) )[:-4].split("_")[-1])) # Should be the job int
+    # print("9:\t", str(jdl_test ).split("_")[1].split("/")[-1]) # Should be the year
+    # print("10:\t", "_".join(str(functools.reduce(lambda s, sub: s.replace(sub, ''), total_variations, jdl_test) ).split("/")[-1].split("_")[1:-1])) # Should be the dataset name
 
     # return
     jdl_dict = {}
@@ -52,14 +70,18 @@ def main(args):
         s = str(sample).split("/")[-1]
 
         x = [
-            int(str(jdl)[:-4].split("_")[-1])
+            int(str(remove_variation(jdl))[:-4].split("_")[-1])
             for jdl in jdls
             if str(jdl).split("/")[-1].split("_")[0] == args.year
-            and "_".join(str(jdl).split("/")[-1].split("_")[1:-1]) == s
+            and "_".join(str(remove_variation(jdl)).split("/")[-1].split("_")[1:-1]) == s
         ]
+        njobs_list = list(set(x))
+        # print(x[0])
+        # print(list(set(x)))
+        # print("-------------------")
         # get number of jdl (submission files)
-        if len(x) > 0:
-            jdl_dict[s] = np.sort(x)[-1] + 1
+        if len(njobs_list) > 0:
+            jdl_dict[s] = np.sort(njobs_list)[-1] + 1
 
     running_jobs = []
     if args.check_running:
@@ -74,33 +96,35 @@ def main(args):
 
     for sample, n_jdls in jdl_dict.items():
         print(f"Checking {sample}")
+        
+        for var in ["_nominal"] if (any(mc in sample for mc in MC_NO_VAR) or "_Run" in sample) else total_variations:
 
-        ### CHECK PARQUETS
-        print(f"{eosdir}/{sample}/parquet/nominal/signal-all")
-        if not Path(f"{eosdir}/{sample}/parquet/nominal/signal-all").exists():
-            print_red(f"No parquet directory for {sample}!")
+            ### CHECK PARQUETS
+            print(f"{eosdir}/{sample}/parquet/{var.replace('_','')}/signal-vh")
+            if not Path(f"{eosdir}/{sample}/parquet/{var.replace('_','')}/signal-vh").exists():
+                print_red(f"No parquet directory for {sample} Variation {var}!")
 
-            # if no parquet directory exists, append all possible files
-            for i in range(n_jdls):
-                if f"{args.year}_{sample}_{i}" in running_jobs:
-                    print(f"Job #{i} for sample {sample} is running.")
-                    continue
+                # if no parquet directory exists, append all possible files
+                for i in range(n_jdls):
+                    if f"{args.year}_{sample}_{i}{var}" in running_jobs:
+                        print(f"Job #{i} Variation {var} for sample {sample} is running.")
+                        continue
 
-                jdl_file = f"condor/{args.tag}/{args.year}_{sample}_{i}.jdl"
-                err_file = f"condor/{args.tag}/logs/{args.year}_{sample}_{i}.err"
-                missing_files.append(jdl_file)
-                err_files.append(err_file)
+                    jdl_file = f"condor/{args.tag}/{args.year}_{sample}_{i}{var}.jdl"
+                    err_file = f"condor/{args.tag}/logs/{args.year}_{sample}_{i}{var}.err"
+                    missing_files.append(jdl_file)
+                    err_files.append(err_file)
 
-                if args.submit_missing:
-                    os.system(f"condor_submit {jdl_file}")
+                    if args.submit_missing:
+                        os.system(f"condor_submit {jdl_file}")
 
-            # and go to the next sample
-            continue
+                # and go to the next sample
+                continue
 
-        outs_parquet = [
-            int(str(out).split("/")[-1].split(".")[0].replace("part",""))
-            for out in Path(f"{eosdir}/{sample}/parquet/nominal/signal-all").glob("*.parquet")
-        ]
+        outs_parquet = {
+            var : [ int(str(out).split("/")[-1].split(".")[0].replace("part","")) for out in Path(f"{eosdir}/{sample}/parquet/{var.replace('_','')}/signal-vh").glob("*.parquet") ]
+            for var in total_variations
+        }
         # print(f"Out parquets: {outs_parquet}")
 
         if not Path(f"{eosdir}/{sample}/pickles").exists():
@@ -116,30 +140,30 @@ def main(args):
         # print(f"Out pickles: {outs_pickles}")
 
         for i in range(jdl_dict[sample]):
+            if f"{args.year}_{sample}_{i}_nominal" in running_jobs:
+                print(f"Job #{i} for sample {sample} is running.")
+                continue
+            
+            jdl_file = f"condor/{args.tag}/{args.year}_{sample}_{i}_nominal.jdl"
+            err_file = f"condor/{args.tag}/logs/{args.year}_{sample}_{i}_nominal.err"
             if i not in outs_pickles:
-                if f"{args.year}_{sample}_{i}" in running_jobs:
-                    print(f"Job #{i} for sample {sample} is running.")
-                    continue
 
                 print_red(f"Missing output pickle #{i} for sample {sample}")
-                jdl_file = f"condor/{args.tag}/{args.year}_{sample}_{i}.jdl"
-                err_file = f"condor/{args.tag}/logs/{args.year}_{sample}_{i}.err"
-                if Path(jdl_file).is_file():
+                if Path(jdl_file).is_file() and not jdl_file in missing_files:
                     missing_files.append(jdl_file)
                     err_files.append(err_file)
                 # print(missing_files)
 
                 if args.submit_missing:
                     os.system(f"condor_submit {jdl_file}")
-
-            if i not in outs_parquet and i in outs_pickles:
+                    
+            elif i not in outs_parquet["_nominal"]:
                 print_red(
                     f"Missing output parquet #{i} for sample {sample} but pickle file produced"
                 )
-                jdl_file = f"condor/{args.tag}/{args.year}_{sample}_{i}.jdl"
-                err_file = f"condor/{args.tag}/logs/{args.year}_{sample}_{i}.err"
-                missing_files.append(jdl_file)
-                err_files.append(err_file)
+                if not jdl_file in missing_files:
+                    missing_files.append(jdl_file)
+                    err_files.append(err_file)
 
     print(f"{len(missing_files)} files to re-run:")
     for f in missing_files:
