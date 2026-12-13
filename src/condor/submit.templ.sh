@@ -39,11 +39,14 @@ if [[ $BDT == True ]]; then
     if [[ $ttbar_category == True ]]; then
         echo "TTBar category option enabled!"
         python -u -W ignore $script --BDT --ttbar_category --year $year --starti $starti --endi $endi --samples $sample --subsamples $subsample --nano-version ${nano_version} --${run_mode}  --syst_variation ${syst_variation}
+        pyrc=$$?
     else
         python -u -W ignore $script --BDT --year $year --starti $starti --endi $endi --samples $sample --subsamples $subsample --nano-version ${nano_version} --${run_mode}  --syst_variation ${syst_variation}
+        pyrc=$$?
     fi
 else
     python -u -W ignore $script --year $year --starti $starti --endi $endi --samples $sample --subsamples $subsample --nano-version ${nano_version} --${run_mode}  --syst_variation ${syst_variation}
+    pyrc=$$?
 fi
 # Move final output to EOS
 # This new logic recursively copies the region directories created by the processor
@@ -80,3 +83,7 @@ done
 rm *.parquet
 rm *.pkl
 rm commithash.txt
+
+# report the processor exit code to condor (otherwise failed jobs show return value 0)
+echo "python exit code: $${pyrc}"
+exit $${pyrc}
