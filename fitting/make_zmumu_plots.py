@@ -26,6 +26,7 @@ Usage (from fitting/):
 from __future__ import annotations
 
 import argparse
+import hist
 import json
 import warnings
 from pathlib import Path
@@ -179,6 +180,8 @@ VARS_GAMMA = [
 #   DYGto2LG = dedicated Z(->ll)+gamma (matrix-element photon), gen-stitched on
 #   LHEGammaPt in the datacard pipeline (template_utils). save_root_histograms
 #   writes the mll template consumed by make_zmmcr_datacard.py.
+#   2024 has the inclusive-above "Bin-...-PTG-N" samples (stitched); 2022-2023 have
+#   exclusive PTG bins (used as they are). Datasets missing for a year are skipped.
 # ---------------------------------------------------------------------------
 DY_GROUPS_GAMMA = {
     "Zmm_Zgamma": {
@@ -187,6 +190,11 @@ DY_GROUPS_GAMMA = {
             "DYGto2LG-1Jets_Bin-MLL-50-PTG-200",
             "DYGto2LG-1Jets_Bin-MLL-50-PTG-400",
             "DYGto2LG-1Jets_Bin-MLL-50-PTG-600",
+            "DYGto2LG-1Jets_MLL-50_PTG-10to100",
+            "DYGto2LG-1Jets_MLL-50_PTG-100to200",
+            "DYGto2LG-1Jets_MLL-50_PTG-200to400",
+            "DYGto2LG-1Jets_MLL-50_PTG-400to600",
+            "DYGto2LG-1Jets_MLL-50_PTG-600",
         ],
         "color": "#2471A3",
         "label": r"Z($\mu\mu$)$\gamma$ (DYG, ME)",
@@ -235,7 +243,12 @@ def save_root_histograms(
     with uproot.recreate(outpath) as f:
         for dc_proc, (sumw, sumw2) in merged.items():
             key = f"zmmcr_inclusive_pt1_{dc_proc}_nominal"
-            f[key] = (sumw, MLL_FIT_BINS)
+            # write sumw2 too: a bare (sumw, edges) tuple stores no variances, and readers then
+            # take variance = yield, i.e. Poisson stats of the weighted MC yield
+            h = hist.Hist(hist.axis.Variable(MLL_FIT_BINS), storage=hist.storage.Weight())
+            h.view().value = sumw
+            h.view().variance = sumw2
+            f[key] = h
             print(f"  [{dc_proc:12s}]  yield = {sumw.sum():.1f}  -> {key}")
     print(f"\n  ROOT file written: {outpath}")
 
@@ -280,6 +293,7 @@ def main(args: argparse.Namespace) -> None:
                 samples={proc: info["datasets"]},
                 columns=COLS,
                 region=region,
+                local_search_transfer=args.xrootd,
             )
         if loaded and proc in loaded and not loaded[proc].empty:
             all_events[proc] = loaded[proc]
@@ -296,27 +310,31 @@ def main(args: argparse.Namespace) -> None:
         for proc, info in DY_GROUPS_GAMMA.items():
             pieces = []
             for ds in info["datasets"]:
+                ptg = _ptg_bin(ds)
                 with warnings.catch_warnings():
                     warnings.simplefilter("ignore")
                     loaded = utils.load_samples(
                         data_dir=gamma_data_dir,
                         samples={proc: [ds]},
-                        columns=COLS + ["LHEGammaPt"],
+                        # LHEGammaPt only exists (and is only needed) for the 2024 stitched bins
+                        columns=COLS + (["LHEGammaPt"] if ptg is not None else []),
                         region=region,
+                        local_search_transfer=args.xrootd,
                     )
                 if not (loaded and proc in loaded and not loaded[proc].empty):
                     print(f"  [skip] {ds}: no parquets found")
                     continue
                 df = loaded[proc]
-                ptg = _ptg_bin(ds)
                 if ptg is not None and "LHEGammaPt" in df.columns:
                     lo, hi = _PTG_EDGES[ptg]
                     gpt = df["LHEGammaPt"].astype(float)
                     df = df[(gpt >= lo) & (gpt < hi)]
                     print(f"  Stitched {ds}: {len(df):,} events in LHE gamma pT [{lo:.0f},{hi:.0f})")
+                elif ptg is None:
+                    print(f"  {ds}: exclusive PTG bin, used as is")
                 else:
-                    print(f"  [warn] {ds}: no LHEGammaPt / not a PTG bin -> UNSTITCHED")
-                pieces.append(df)
+                    print(f"  [warn] {ds}: no LHEGammaPt -> UNSTITCHED")
+                pieces.append(df.assign(dataset=ds))  # keep the PTG sample name (stitching checks)
             if pieces:
                 all_events[proc] = pd.concat(pieces, ignore_index=True)
                 print(f"  Loaded {proc} (stitched): {len(all_events[proc]):,} events")
@@ -338,6 +356,7 @@ def main(args: argparse.Namespace) -> None:
                 samples={proc: pmap[proc]},
                 columns=COLS,
                 region=region,
+                local_search_transfer=args.xrootd,
             )
         if loaded and proc in loaded and not loaded[proc].empty:
             all_events[proc] = loaded[proc]
@@ -351,7 +370,7 @@ def main(args: argparse.Namespace) -> None:
 
     # --- Photon-split category masks ---
     # Note: mll and pT(mumu)>300 cuts are already applied at processor level.
-    PHOTON_PT_CUT = 120.0
+    PHOTON_PT_CUT = float(args.photon_pt_cut)
     no_photon_mask: dict[str, pd.Series] = {}
     gamma_mask:     dict[str, pd.Series] = {}
 
@@ -366,13 +385,23 @@ def main(args: argparse.Namespace) -> None:
             no_photon_mask[proc] = pd.Series(True, index=df.index)
             gamma_mask[proc] = pd.Series(False, index=df.index)
 
+    # --- Optional: dump the mumu+gamma events (photon pT, mll, weight) for data/MC studies ---
+    if args.dump_gamma:
+        cols = ["Photon0_pt", "Zmm_MuonPair_mll", "finalWeight", "dataset", "LHEGammaPt"]
+        parts = [df.loc[gamma_mask[proc], [c for c in cols if c in df.columns]].assign(proc=proc)
+                 for proc, df in all_events.items() if gamma_mask[proc].any()]
+        dump = pd.concat(parts, ignore_index=True)
+        Path(args.dump_gamma).parent.mkdir(parents=True, exist_ok=True)
+        dump.to_parquet(args.dump_gamma)
+        print(f"Dumped {len(dump):,} mumu+gamma events to {args.dump_gamma}")
+
     # --- Save ROOT histograms for the Z(mumu) CR datacard (PR #72) ---
     if args.save_root:
         root_outdir = Path(args.outdir_root) if args.outdir_root else outdir / "root"
         if args.gamma:
             root_mask = gamma_mask
             root_path = root_outdir / f"fitting_{year}_zmmcr_gamma_mll.root"
-            sel_label = "mumu+gamma (>=1 tight photon, Photon0_pt>120)"
+            sel_label = f"mumu+gamma (>=1 tight photon, Photon0_pt>{PHOTON_PT_CUT:.0f})"
         else:
             root_mask = no_photon_mask
             root_path = root_outdir / f"fitting_{year}_zmmcr_mll.root"
@@ -461,6 +490,19 @@ if __name__ == "__main__":
     parser.add_argument(
         "--outdir-root", default=None,
         help="Directory for the --save-root output (default: <outdir>/root).",
+    )
+    parser.add_argument(
+        "--xrootd", action="store_true",
+        help="Copy each dataset over xrootd (xrdcp to ./local_parquet) instead of "
+             "reading the /eos FUSE mount. Run from a scratch directory.",
+    )
+    parser.add_argument(
+        "--photon-pt-cut", type=float, default=120.0,
+        help="Photon0_pt threshold (GeV) for the mumu+gamma category (default 120).",
+    )
+    parser.add_argument(
+        "--dump-gamma", default=None,
+        help="Write the selected mumu+gamma events (Photon0_pt, mll, finalWeight, proc) to this parquet file.",
     )
     args = parser.parse_args()
     main(args)

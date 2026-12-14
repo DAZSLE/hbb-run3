@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import pickle
 import warnings
 from pathlib import Path
@@ -139,6 +138,10 @@ def rhalphabet(args):
             "btagSFb_correlated": rl.NuisanceParameter(f"CMS_btagSFb_correlated_{year}", "lnN"),
             "btagSFc_correlated": rl.NuisanceParameter(f"CMS_btagSFc_correlated_{year}", "lnN"),
             "btagSFlight_correlated": rl.NuisanceParameter(f"CMS_btagSFlight_correlated_{year}", "lnN"),
+            "photon_ID": rl.NuisanceParameter(f"CMS_eff_g_{year}", "lnN"),
+            # parton shower on all MC processes (setup key "ps_on_all_mc"; otherwise per Higgs mode, below)
+            "ISRPartonShower": rl.NuisanceParameter("CMS_ps_isr", "lnN"),
+            "FSRPartonShower": rl.NuisanceParameter("CMS_ps_fsr", "lnN"),
             "JMSunconstrained": rl.NuisanceParameter(f"CMS_jms_{year}", "shapeU", lo=-JMSR_RANGE, hi=JMSR_RANGE),
             "JMRunconstrained": rl.NuisanceParameter(f"CMS_jmr_{year}", "shapeU", lo=-JMSR_RANGE, hi=JMSR_RANGE),
             "JMS": rl.NuisanceParameter(f"CMS_jms_{year}", "shape"),
@@ -177,6 +180,8 @@ def rhalphabet(args):
                     sys_check(sys)
             elif name in year_systs:
                 sys_check(f"{sys}_{year}")
+            elif name in ("ISRPartonShower", "FSRPartonShower") and config.get("ps_on_all_mc", False):
+                sys_check(name)
             elif name in sig_th_systs:
                 for mode in sig_mode:
                     sys_check(f"{name}_{mode}")
@@ -317,7 +322,42 @@ def rhalphabet(args):
                     ROOT.RooFit.PrintLevel(-1),
                 )
 
-                if qcdfit.status() != 0:
+                print(f"  QCD MC pre-fit {cat} {reg}: status {qcdfit.status()}, covQual {qcdfit.covQual()}")
+                for _p in qcdfit.floatParsFinal():
+                    if _p.GetName().startswith("tf_MCtempl"):
+                        print(f"    {_p.GetName():32s} {_p.getVal():.4g} +- {_p.getError():.3g}  (limits {_p.getMin():g}, {_p.getMax():g})")
+                if qcdfit.covQual() < 3:
+                    # The sum-of-weights (SumW2) correction of the Hesse matrix can fail even when the minimum
+                    # is fine (seen for 2023all and 2024 at photon pT > 220: TF values sane, errors ~1e10).
+                    # Refit with the asymptotically correct errors for weighted MC (RooFit's recommendation).
+                    altfit = simpdf.fitTo(
+                        obs,
+                        ROOT.RooFit.Extended(True),
+                        ROOT.RooFit.AsymptoticError(True),
+                        ROOT.RooFit.Strategy(2),
+                        ROOT.RooFit.Save(),
+                        ROOT.RooFit.PrintLevel(-1),
+                    )
+                    print(f"  SumW2 covariance failed; AsymptoticError refit: status {altfit.status()}, covQual {altfit.covQual()}")
+                    for _p in altfit.floatParsFinal():
+                        if _p.GetName().startswith("tf_MCtempl"):
+                            print(f"    {_p.GetName():32s} {_p.getVal():.4g} +- {_p.getError():.3g}")
+                    if altfit.status() <= 1 and altfit.covQual() == 3:
+                        qcdfit = altfit
+                # --accept-approx-qcdfit: also take status 1 with an approximate covariance (covQual >= 2)
+                # never accept a covariance that blew up (TF errors ~1e10 make the pass QCD explode in the fit)
+                tf_err_ok = all(
+                    abs(_p.getError()) < 100.0
+                    for _p in qcdfit.floatParsFinal()
+                    if _p.GetName().startswith("tf_MCtempl")
+                )
+                approx_ok = (
+                    args.accept_approx_qcdfit and qcdfit.status() <= 1 and qcdfit.covQual() >= 2 and tf_err_ok
+                )
+                # status 0 alone is not enough: with covQual < 3 (Hesse failed) the decorrelated TF parameters
+                # inherit a meaningless covariance (seen at photon pT > 220: errors ~1e10 -> pass QCD ~1e12)
+                good_fit = qcdfit.status() == 0 and qcdfit.covQual() == 3 and tf_err_ok
+                if not good_fit and not approx_ok:
                     #want to save the values every time so that you don't start from scratch next time you rerun the script.
                     fitfailed_qcd[reg] += 1
                     allparams = dict(zip(qcdfit.nameArray(), qcdfit.valueArray()))
@@ -439,8 +479,28 @@ def rhalphabet(args):
                             exp_syst_map = {
                                 k: v
                                 for k, v in syst_map.items()
-                                if not any(ts in k for ts in (sig_th_systs + ["JMS","JMR"] + Zjets_thsysts + Wjets_thsysts))
+                                if not (
+                                    k.startswith(("JMS", "JMR"))
+                                    or k in (Zjets_thsysts + Wjets_thsysts)
+                                    or any(k.startswith(f"{ts}_") for ts in sig_th_systs)
+                                )
                             }
+
+                            # Weight variations that should not change the total normalisation (pileup, PS):
+                            # the skims carry no varied sums of weights, so rescale each variation to the
+                            # nominal yield of this process summed over the fitted regions.
+                            norm_factors = {}
+                            for k in config.get("norm_preserving_systs", []):
+                                if k not in exp_syst_map:
+                                    continue
+                                tot = lambda sy: sum(
+                                    get_merged_template(infile_path, info["components"], r, binindex + 1, cat, msd, syst=sy)[0].sum()
+                                    for r in regions
+                                )
+                                n0 = tot("nominal")
+                                norm_factors[k] = tuple(n0 / max(tot(k + d), 1e-12) for d in ("Up", "Down"))
+                                print(f"  norm-preserving {k} for {proc_name}: up x{norm_factors[k][0]:.3f}, down x{norm_factors[k][1]:.3f}")
+
 
                             add_systematics(
                                 sample,
@@ -452,6 +512,7 @@ def rhalphabet(args):
                                 binindex + 1,
                                 cat,
                                 msd,
+                                norm_factors=norm_factors,
                             )
 
                             # JMS/R systematics
@@ -942,5 +1003,10 @@ if __name__ == "__main__":
     )
     parser.add_argument("--analysis", required=True)
     parser.add_argument("--debug", action="store_true", help="Enter debug mode")
+    parser.add_argument(
+        "--accept-approx-qcdfit",
+        action="store_true",
+        help="Accept a QCD MC transfer-factor fit with status 1 and covQual >= 2",
+    )
     args = parser.parse_args()
     rhalphabet(args)

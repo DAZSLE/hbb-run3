@@ -52,6 +52,27 @@ def jmsr_event_mode(setup):
     return setup.get("jmsr_mode", "morph") == "event"
 
 
+def _splitmix64(x):
+    x = (x + np.uint64(0x9E3779B97F4A7C15))
+    x = (x ^ (x >> np.uint64(30))) * np.uint64(0xBF58476D1CE4E5B9)
+    x = (x ^ (x >> np.uint64(27))) * np.uint64(0x94D049BB133111EB)
+    return x ^ (x >> np.uint64(31))
+
+
+def event_normals(columns, seed=42):
+    """Deterministic N(0,1) per event from the bit patterns of per-event values (order-independent)."""
+    n = len(columns[0])
+    h = np.full(n, np.uint64(seed))
+    with np.errstate(over="ignore"):
+        for c in columns:
+            bits = np.ascontiguousarray(np.asarray(c, dtype=np.float64)).view(np.uint64)
+            h = _splitmix64(h ^ bits)
+        h2 = _splitmix64(h)
+    u1 = ((h >> np.uint64(11)).astype(np.float64) + 0.5) / 2.0**53
+    u2 = ((h2 >> np.uint64(11)).astype(np.float64) + 0.5) / 2.0**53
+    return np.sqrt(-2.0 * np.log(u1)) * np.cos(2.0 * np.pi * u2)
+
+
 def jmsr_smear_mass(mass, z, jms, jmr, sigma):
     k = np.sqrt(max(jmr * jmr - 1.0, 0.0))
     return jms * (mass + z * k * sigma)
@@ -342,9 +363,11 @@ def fill_binned_histogram(
             and any(p in process_name for p in jmsr_cfg.get("processes", samples_qq))
         )
         if apply_jmsr:
-            seed = [jmsr_cfg.get("seed", 42), zlib.crc32(f"{dataset}|{process_name}".encode()), len(data)]
-            jmsr_z = np.random.default_rng(seed).standard_normal(len(data))
             raw_mass = var_series.to_numpy(dtype=float)
+            # one N(0,1) per event from a hash of the event's own values, so the smearing
+            # does not depend on the order the parquet files are loaded in
+            key_cols = [raw_mass] + [data[c] for c in ("FatJet0_pt", "FatJet0_msd", "FatJet0_ParTPXbbXcc") if c in data.columns]
+            jmsr_z = event_normals(key_cols, jmsr_cfg.get("seed", 42))
 
         # --- SELECTION LOGIC ---
         basic_cuts = (var_series > obs["min"]) & (var_series < obs["max"])
@@ -355,7 +378,8 @@ def fill_binned_histogram(
         if "zgcr" in region_key:
             # Specific Z-Gamma logic from Gabi's script
             trigger = data["Photon200"] | data["Photon110EB_TightID_TightIso"]
-            topo_cuts = (dphi > 2.2) & (met_pt < 50) & (data["Photon0_pt"] > 120)
+            photon_pt_min = float(setup.get("photon_pt_min", 120.0))
+            topo_cuts = (dphi > 2.2) & (met_pt < 50) & (data["Photon0_pt"] > photon_pt_min)
             pre_selection = basic_cuts & topo_cuts & trigger & (pt > pt_min)
         elif "zmmcr" in region_key:
             # Z(mumu) CR: observable is mll, bin variable is dimuon pair pt

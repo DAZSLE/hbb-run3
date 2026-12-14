@@ -163,9 +163,9 @@ def main(args):
                 "Photon200",
                 "Photon110EB_TightID_TightIso",
             ]
-            # Photon0_pt > 120 is the analysis cut; pre-filter at 100 to
-            # keep a small margin while cutting ~90% of low-pT GJets rows.
-            pq_filters.append(("Photon0_pt", ">=", 100.0))
+            # Photon0_pt > photon_pt_min (default 120) is the analysis cut, applied in
+            # template_utils; pre-filter 20 GeV below it to keep a small margin.
+            pq_filters.append(("Photon0_pt", ">=", float(setup.get("photon_pt_min", 120.0)) - 20.0))
         elif "mu" in region_key:    #refactor for zmumu
             data_map_key = "Muondata"
 

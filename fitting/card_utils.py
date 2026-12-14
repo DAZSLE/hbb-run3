@@ -201,7 +201,7 @@ def plot_mctf(tf_MCtempl, msdbins, name, _year, _tag, out_dir_base, pt_min=450.0
     print(f"Saved MCTF plots to {outdir}")
 
 
-def add_systematics(sample, nominal, systs, infile_path, components, region, ptbin, cat, obs):
+def add_systematics(sample, nominal, systs, infile_path, components, region, ptbin, cat, obs, norm_factors=None):
     """
     Applies lnN and Shape systematics to a Rhalphalib sample object.
 
@@ -232,6 +232,10 @@ def add_systematics(sample, nominal, systs, infile_path, components, region, ptb
         syst_down = get_merged_template(
             infile_path, components, region, ptbin, cat, obs, syst=sys_name + "Down"
         )[0]
+
+        if norm_factors and sys_name in norm_factors:
+            syst_up = syst_up * norm_factors[sys_name][0]
+            syst_down = syst_down * norm_factors[sys_name][1]
 
         if nuisance_par.combinePrior == "lnN":
             # Convert shape variation to single normalization number (lnN effect)
