@@ -257,7 +257,8 @@ def load_samples(
                 xrd_path = str(search_path).replace("/eos/uscms", "")
                 copied = xrdcp_to_local(xrd_path, "./local_parquet/")
                 if not copied:
-                    return None
+                    # skip only this dataset, so a process listing several years' datasets still loads
+                    continue
                 search_path = Path(f"./local_parquet/{region}")
 
             print(f"\n[DEBUG] Script is searching in path: {search_path}\n")

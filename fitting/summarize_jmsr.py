@@ -5,6 +5,13 @@ summarize_jmsr.py — Tabulate JMS/JMR nuisance fit results.
 Reads a CombineTool impacts JSON (preferred — has values + errors + POIs)
 or a fitDiagnostics ROOT file (central values only, no errors).
 
+Two JMS/JMR conventions, chosen from the setup:
+  - "jmsr_mode": "event" (nominal Z+γ fit): JMS = jms + θ·jms_unc, JMR = jmr + θ·jmr_unc
+    (setup "jmsr_event"; e.g. 1 + 0.01θ and 1 + 0.10θ), boundary = ±jmsr_nuis_range.
+  - otherwise (old histogram morphing): shift = θ·jmsr_scale GeV, width = 1 + θ·jmsr_smear.
+Every CMS_jms_<era> / CMS_jmr_<era> in the fit is listed (single eras and merged
+ones such as 2022to2023).
+
 Writes:
   - Pretty table to stdout
   - Markdown table  →  <output>.md
@@ -34,6 +41,7 @@ from datetime import date
 from pathlib import Path
 
 YEARS = ["2022", "2022EE", "2023", "2023BPix", "2024"]
+POIS = ("r_bb", "r_ccs", "r_cc", "z_norm")
 
 # A nuisance is considered "at boundary" when its central value is within
 # BOUNDARY_TOL of ±1 AND one of its errors is < BOUNDARY_TOL (i.e., it
@@ -80,8 +88,8 @@ def load_impacts(path: str) -> tuple[dict, dict]:
 
     impacts JSON format (from: combineTool.py -M Impacts ... -o out.json):
         {
-          "POIs":   [{"name": "r_bb", "fit": [central, lo_val, hi_val]}, ...],
-          "params": [{"name": "CMS_jms_2024", "fit": [central, lo_val, hi_val]}, ...]
+          "POIs":   [{"name": "r_bb", "fit": [lo_val, central, hi_val]}, ...],
+          "params": [{"name": "CMS_jms_2024", "fit": [lo_val, central, hi_val]}, ...]
         }
     where lo_val / hi_val are the PARAMETER VALUES at the −1σ / +1σ points,
     so: err_lo = central − lo_val,  err_hi = hi_val − central.
@@ -114,12 +122,51 @@ def load_fitdiag(path: str) -> tuple[dict, dict]:
 # Row extraction
 # ---------------------------------------------------------------------------
 
-def extract(param_map: dict, poi_map: dict,
-            jmsr_scale: float, jmsr_smear: float) -> tuple[list, dict]:
-    """Build per-year rows and a POI summary dict."""
+def find_eras(param_map: dict) -> list:
+    """Eras with a CMS_jms_<era> or CMS_jmr_<era> parameter, standard years first."""
+    eras = {k[len("CMS_jm?_"):] for k in param_map if k.startswith(("CMS_jms_", "CMS_jmr_"))}
+    return [y for y in YEARS if y in eras] + sorted(eras - set(YEARS))
+
+
+def jmsr_convention(setup: dict) -> dict:
+    """How θ maps to a physical JMS/JMR value for this setup (see module docstring)."""
+    if setup.get("jmsr_mode", "morph") == "event":
+        ev = setup.get("jmsr_event", {})
+        return {
+            "event": True,
+            "jms": float(ev.get("jms", 1.0)), "jms_unc": float(ev.get("jms_unc", 0.01)),
+            "jmr": float(ev.get("jmr", 1.0)), "jmr_unc": float(ev.get("jmr_unc", 0.1)),
+            "boundary": float(setup.get("jmsr_nuis_range", 5)),
+        }
+    return {
+        "event": False,
+        "scale": float(setup.get("jmsr_scale", 3)),
+        "smear": float(setup.get("jmsr_smear", 0.2)),
+        "boundary": 1.0,
+    }
+
+
+def physical(kind: str, theta: float, conv: dict) -> str:
+    if conv["event"]:
+        key = kind.lower()
+        return f"{conv[key] + theta * conv[key + '_unc']:.3f}"
+    if kind == "JMS":
+        return f"{theta * conv['scale']:+.1f} GeV"
+    return f"{1.0 + theta * conv['smear']:.2f}×"
+
+
+def convention_text(conv: dict) -> str:
+    if conv["event"]:
+        return (f"JMS = {conv['jms']:g} + {conv['jms_unc']:g}·θ,  JMR = {conv['jmr']:g} + {conv['jmr_unc']:g}·θ "
+                f"(event-by-event, θ range ±{conv['boundary']:g})")
+    return f"shift = {conv['scale']:g} GeV·θ,  width = 1 + {conv['smear']:g}·θ (morphing)"
+
+
+def extract(param_map: dict, poi_map: dict, conv: dict) -> tuple[list, dict]:
+    """Build per-era rows and a POI summary dict."""
 
     rows = []
-    for year in YEARS:
+    for year in find_eras(param_map):
         row: dict = {"year": year}
 
         for kind, key in [("JMS", f"CMS_jms_{year}"), ("JMR", f"CMS_jmr_{year}")]:
@@ -128,35 +175,29 @@ def extract(param_map: dict, poi_map: dict,
                 row[kind] = None
                 continue
 
-            fit     = p["fit"]
-            central = fit[0]
-            err_lo  = central - fit[1]   # positive: how far down from central
-            err_hi  = fit[2]  - central  # positive: how far up   from central
-
-            if kind == "JMS":
-                physical_str = f"{central * jmsr_scale:+.1f} GeV"
-            else:
-                physical_str = f"{1.0 + central * jmsr_smear:.2f}×"
+            lo_val, central, hi_val = p["fit"]
+            err_lo  = central - lo_val   # positive: how far down from central
+            err_hi  = hi_val  - central  # positive: how far up   from central
 
             row[kind] = {
                 "central":  central,
                 "err_lo":   err_lo,
                 "err_hi":   err_hi,
-                "physical": physical_str,
-                "status":   classify(central, err_lo, err_hi),
+                "physical": physical(kind, central, conv),
+                "status":   classify(central, err_lo, err_hi, conv["boundary"]),
             }
 
         rows.append(row)
 
     pois: dict = {}
-    for poi in ("r_bb", "r_cc"):
+    for poi in POIS:
         p = poi_map.get(poi)
         if p:
-            fit = p["fit"]
+            lo_val, central, hi_val = p["fit"]
             pois[poi] = {
-                "central": fit[0],
-                "err_lo":  fit[0] - fit[1],
-                "err_hi":  fit[2] - fit[0],
+                "central": central,
+                "err_lo":  central - lo_val,
+                "err_hi":  hi_val - central,
             }
 
     return rows, pois
@@ -172,12 +213,11 @@ def _pull_str(r: dict | None) -> str:
     return f"{r['central']:+.2f} +{r['err_hi']:.2f}/−{r['err_lo']:.2f}"
 
 
-def print_table(rows: list, pois: dict, jmsr_scale: float, jmsr_smear: float, tag: str) -> None:
+def print_table(rows: list, pois: dict, conv: dict, tag: str) -> None:
     width = 100
     print()
     print("=" * width)
-    print(f"  JMSR Fit Results  |  tag: {tag or '(none)'}  |  "
-          f"scale = {jmsr_scale} GeV/σ   smear = {jmsr_smear}/σ")
+    print(f"  JMSR Fit Results  |  tag: {tag or '(none)'}  |  {convention_text(conv)}")
     print("=" * width)
 
     if pois:
@@ -186,8 +226,8 @@ def print_table(rows: list, pois: dict, jmsr_scale: float, jmsr_smear: float, ta
         print()
 
     # Column widths
-    cw = [8, 26, 12, 26, 10, 28]
-    header = ["Year", "JMS (σ)", "JMS shift", "JMR (σ)", "JMR width", "Status (JMS / JMR)"]
+    cw = [12, 26, 12, 26, 10, 28]
+    header = ["Era", "JMS (θ)", "JMS", "JMR (θ)", "JMR", "Status (JMS / JMR)"]
     fmt = "  ".join(f"{{:<{w}}}" for w in cw)
     sep = "  " + "-" * (sum(cw) + 2 * (len(cw) - 1))
 
@@ -214,14 +254,12 @@ def print_table(rows: list, pois: dict, jmsr_scale: float, jmsr_smear: float, ta
 # Output: Markdown
 # ---------------------------------------------------------------------------
 
-def write_markdown(rows: list, pois: dict, jmsr_scale: float, jmsr_smear: float,
-                   tag: str, path: Path) -> None:
+def write_markdown(rows: list, pois: dict, conv: dict, tag: str, path: Path) -> None:
     lines = [
         f"# JMSR Fit Results — `{tag}`",
         "",
         f"**Date:** {date.today()}  ",
-        f"**jmsr\\_scale:** {jmsr_scale} GeV/σ &nbsp;&nbsp; "
-        f"**jmsr\\_smear:** {jmsr_smear}/σ",
+        f"**Convention:** {convention_text(conv)}",
         "",
     ]
 
@@ -244,7 +282,7 @@ def write_markdown(rows: list, pois: dict, jmsr_scale: float, jmsr_smear: float,
     lines += [
         "## JMS (Jet Mass Scale)",
         "",
-        "| Year | θ_JMS | +1σ | −1σ | Shift | Status |",
+        "| Era | θ_JMS | +1σ | −1σ | JMS | Status |",
         "|------|-------|-----|-----|-------|--------|",
     ]
     for row in rows:
@@ -263,7 +301,7 @@ def write_markdown(rows: list, pois: dict, jmsr_scale: float, jmsr_smear: float,
     lines += [
         "## JMR (Jet Mass Resolution)",
         "",
-        "| Year | θ_JMR | +1σ | −1σ | Width scale | Status |",
+        "| Era | θ_JMR | +1σ | −1σ | JMR | Status |",
         "|------|-------|-----|-----|-------------|--------|",
     ]
     for row in rows:
@@ -282,11 +320,9 @@ def write_markdown(rows: list, pois: dict, jmsr_scale: float, jmsr_smear: float,
     lines += [
         "## Legend",
         "",
-        "- **θ** — dimensionless nuisance parameter (θ = 0: nominal; θ = ±1: ±1σ variation)",
-        f"- **JMS shift** = θ × {jmsr_scale} GeV  (positive = mass peak shifted up)",
-        f"- **JMR width** = 1 + θ × {jmsr_smear}  (> 1: peak broadened; < 1: narrowed)",
-        "- **⚠ at boundary** — statistics-limited; the Z→bb peak has too few events to",
-        "  constrain JMS/JMR. Extending the range will not help.",
+        "- **θ** — dimensionless nuisance parameter (θ = 0: nominal; one unit = one template step)",
+        f"- **JMS / JMR** — {convention_text(conv)}",
+        f"- **⚠ at boundary** — θ within {BOUNDARY_TOL} of ±{conv['boundary']:g} and cannot move further.",
         "- **✓ well constrained** — avg uncertainty < 0.3σ",
         "- **✓ constrained** — avg uncertainty < 0.7σ",
         "- **~ loosely constrained** — errors are large; treat with caution",
@@ -305,8 +341,8 @@ def write_csv(rows: list, pois: dict, path: Path) -> None:
         w = csv.writer(f)
         w.writerow([
             "year",
-            "jms_central", "jms_err_hi", "jms_err_lo", "jms_shift_GeV", "jms_status",
-            "jmr_central", "jmr_err_hi", "jmr_err_lo", "jmr_width_scale", "jmr_status",
+            "jms_central", "jms_err_hi", "jms_err_lo", "jms_physical", "jms_status",
+            "jmr_central", "jmr_err_hi", "jmr_err_lo", "jmr_physical", "jmr_status",
         ])
         for row in rows:
             jms, jmr = row["JMS"], row["JMR"]
@@ -342,21 +378,20 @@ def write_csv(rows: list, pois: dict, path: Path) -> None:
 def main(args: argparse.Namespace) -> None:
     with open(args.setup) as f:
         setup = json.load(f)
-    jmsr_scale = float(setup.get("jmsr_scale", 3))
-    jmsr_smear = float(setup.get("jmsr_smear", 0.2))
+    conv = jmsr_convention(setup)
 
     if args.impacts:
         param_map, poi_map = load_impacts(args.impacts)
     else:
         param_map, poi_map = load_fitdiag(args.fitfile)
 
-    rows, pois = extract(param_map, poi_map, jmsr_scale, jmsr_smear)
+    rows, pois = extract(param_map, poi_map, conv)
 
-    print_table(rows, pois, jmsr_scale, jmsr_smear, args.tag)
+    print_table(rows, pois, conv, args.tag)
 
     out_md  = Path(args.output)
     out_csv = out_md.with_suffix(".csv")
-    write_markdown(rows, pois, jmsr_scale, jmsr_smear, args.tag, out_md)
+    write_markdown(rows, pois, conv, args.tag, out_md)
     write_csv(rows, pois, out_csv)
 
 
@@ -380,7 +415,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "-j", "--setup",
         default="setup_zgcr.json",
-        help="Path to setup JSON (reads jmsr_scale, jmsr_smear)",
+        help="Path to setup JSON (reads jmsr_mode and jmsr_event, or jmsr_scale/jmsr_smear)",
     )
     parser.add_argument(
         "-o", "--output",

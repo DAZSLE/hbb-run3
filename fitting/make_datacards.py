@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import pickle
 import warnings
 from pathlib import Path
@@ -42,6 +41,17 @@ rl.util.install_roofit_helpers()
 
 lumi_err = {"2022": 1.01, "2023": 1.02, "2024": 1.02}  # 2024: TODO get official CMS value
 eps = 0.001
+
+
+def tf_order(cat_cfg, kind, reg, period):
+    """Polynomial order {"pt": n, "rho": m} of a transfer factor ("tfmc_order" or "tfres_order").
+
+    The category's "<kind>" holds the default; "<kind>_by_period" overrides it per fitted
+    period (e.g. "2022all"), as chosen by the F-test for that period. Keys starting with "_"
+    are notes (which F-test chose the orders) and are ignored.
+    """
+    override = cat_cfg.get(f"{kind}_by_period", {}).get(period, {})
+    return override.get(reg, cat_cfg[kind][reg])
 
 
 def rhalphabet(args):
@@ -93,6 +103,11 @@ def rhalphabet(args):
     # broaden/narrow the distribution by JMSR_SMEAR fraction
     JMSR_SMEAR = config.get("jmsr_smear", 0.1)  # read from JSON or hardcode
     jmsr_processes = config.get("jmsr_processes", [])  # e.g. ["zgammabb"] in JSON
+    jmsr_nuis_cache = {}  # per-flavor JMS/JMR nuisances when jmsr_decorrelate
+    # "event": JMS/JMR up/down templates were filled event-by-event (template_utils) instead of morphed here
+    jmsr_event = config.get("jmsr_mode", "morph") == "event"
+    jmsr_cfg = config.get("jmsr_event", {})
+    JMSR_RANGE = config.get("jmsr_nuis_range", 5)
 
     # ---------------------------------------------------------
     # 3. OBSERVABLES & SYSTEMATICS
@@ -134,8 +149,12 @@ def rhalphabet(args):
             "btagSFb_correlated": rl.NuisanceParameter(f"CMS_btagSFb_correlated_{year}", "lnN"),
             "btagSFc_correlated": rl.NuisanceParameter(f"CMS_btagSFc_correlated_{year}", "lnN"),
             "btagSFlight_correlated": rl.NuisanceParameter(f"CMS_btagSFlight_correlated_{year}", "lnN"),
-            "JMSunconstrained": rl.NuisanceParameter(f"CMS_jms_{year}", "shapeU", lo=-5, hi=5),
-            "JMRunconstrained": rl.NuisanceParameter(f"CMS_jmr_{year}", "shapeU", lo=-5, hi=5),
+            "photon_ID": rl.NuisanceParameter(f"CMS_eff_g_{year}", "lnN"),
+            # parton shower on all MC processes (setup key "ps_on_all_mc"; otherwise per Higgs mode, below)
+            "ISRPartonShower": rl.NuisanceParameter("CMS_ps_isr", "lnN"),
+            "FSRPartonShower": rl.NuisanceParameter("CMS_ps_fsr", "lnN"),
+            "JMSunconstrained": rl.NuisanceParameter(f"CMS_jms_{year}", "shapeU", lo=-JMSR_RANGE, hi=JMSR_RANGE),
+            "JMRunconstrained": rl.NuisanceParameter(f"CMS_jmr_{year}", "shapeU", lo=-JMSR_RANGE, hi=JMSR_RANGE),
             "JMS": rl.NuisanceParameter(f"CMS_jms_{year}", "shape"),
             "JMR": rl.NuisanceParameter(f"CMS_jmr_{year}", "shape"),
         }
@@ -172,6 +191,8 @@ def rhalphabet(args):
                     sys_check(sys)
             elif name in year_systs:
                 sys_check(f"{sys}_{year}")
+            elif name in ("ISRPartonShower", "FSRPartonShower") and config.get("ps_on_all_mc", False):
+                sys_check(name)
             elif name in sig_th_systs:
                 for mode in sig_mode:
                     sys_check(f"{name}_{mode}")
@@ -240,8 +261,9 @@ def rhalphabet(args):
                 # Initial Values Loading
                 initF = initvals_dir / f"initial_vals_{cat}_{reg}.json"
                 initial_vals = None
-                mc_pt_order = cats_cfg[cat]["tfmc_order"][reg]["pt"]
-                mc_rho_order = cats_cfg[cat]["tfmc_order"][reg]["rho"]
+                mc_order = tf_order(cats_cfg[cat], "tfmc_order", reg, year)
+                mc_pt_order, mc_rho_order = mc_order["pt"], mc_order["rho"]
+                print(f"  {cat} {reg} {year}: MC TF order pt {mc_pt_order}, rho {mc_rho_order}")
                 if initF.exists():
                     with initF.open() as f:
                         loaded = np.array(json.load(f)["initial_vals"])
@@ -312,7 +334,42 @@ def rhalphabet(args):
                     ROOT.RooFit.PrintLevel(-1),
                 )
 
-                if qcdfit.status() != 0:
+                print(f"  QCD MC pre-fit {cat} {reg}: status {qcdfit.status()}, covQual {qcdfit.covQual()}")
+                for _p in qcdfit.floatParsFinal():
+                    if _p.GetName().startswith("tf_MCtempl"):
+                        print(f"    {_p.GetName():32s} {_p.getVal():.4g} +- {_p.getError():.3g}  (limits {_p.getMin():g}, {_p.getMax():g})")
+                if qcdfit.covQual() < 3:
+                    # The sum-of-weights (SumW2) correction of the Hesse matrix can fail even when the minimum
+                    # is fine (seen for 2023all and 2024 at photon pT > 220: TF values sane, errors ~1e10).
+                    # Refit with the asymptotically correct errors for weighted MC (RooFit's recommendation).
+                    altfit = simpdf.fitTo(
+                        obs,
+                        ROOT.RooFit.Extended(True),
+                        ROOT.RooFit.AsymptoticError(True),
+                        ROOT.RooFit.Strategy(2),
+                        ROOT.RooFit.Save(),
+                        ROOT.RooFit.PrintLevel(-1),
+                    )
+                    print(f"  SumW2 covariance failed; AsymptoticError refit: status {altfit.status()}, covQual {altfit.covQual()}")
+                    for _p in altfit.floatParsFinal():
+                        if _p.GetName().startswith("tf_MCtempl"):
+                            print(f"    {_p.GetName():32s} {_p.getVal():.4g} +- {_p.getError():.3g}")
+                    if altfit.status() <= 1 and altfit.covQual() == 3:
+                        qcdfit = altfit
+                # --accept-approx-qcdfit: also take status 1 with an approximate covariance (covQual >= 2)
+                # never accept a covariance that blew up (TF errors ~1e10 make the pass QCD explode in the fit)
+                tf_err_ok = all(
+                    abs(_p.getError()) < 100.0
+                    for _p in qcdfit.floatParsFinal()
+                    if _p.GetName().startswith("tf_MCtempl")
+                )
+                approx_ok = (
+                    args.accept_approx_qcdfit and qcdfit.status() <= 1 and qcdfit.covQual() >= 2 and tf_err_ok
+                )
+                # status 0 alone is not enough: with covQual < 3 (Hesse failed) the decorrelated TF parameters
+                # inherit a meaningless covariance (seen at photon pT > 220: errors ~1e10 -> pass QCD ~1e12)
+                good_fit = qcdfit.status() == 0 and qcdfit.covQual() == 3 and tf_err_ok
+                if not good_fit and not approx_ok:
                     #want to save the values every time so that you don't start from scratch next time you rerun the script.
                     fitfailed_qcd[reg] += 1
                     allparams = dict(zip(qcdfit.nameArray(), qcdfit.valueArray()))
@@ -351,8 +408,9 @@ def rhalphabet(args):
             )
 
             # Residual
-            res_pt_order = cats_cfg[cat]["tfres_order"][reg]["pt"]
-            res_rho_order = cats_cfg[cat]["tfres_order"][reg]["rho"]
+            res_order = tf_order(cats_cfg[cat], "tfres_order", reg, year)
+            res_pt_order, res_rho_order = res_order["pt"], res_order["rho"]
+            print(f"  {cat} {reg} {year}: residual TF order pt {res_pt_order}, rho {res_rho_order}")
             resid_init = np.full((res_pt_order + 1, res_rho_order + 1), 1.0)
             tf_dataResidual = rl.BasisPoly(
                 f"tf_dataResidual_{year}{cat}{reg}",
@@ -434,8 +492,28 @@ def rhalphabet(args):
                             exp_syst_map = {
                                 k: v
                                 for k, v in syst_map.items()
-                                if not any(ts in k for ts in (sig_th_systs + ["JMS","JMR"] + Zjets_thsysts + Wjets_thsysts))
+                                if not (
+                                    k.startswith(("JMS", "JMR"))
+                                    or k in (Zjets_thsysts + Wjets_thsysts)
+                                    or any(k.startswith(f"{ts}_") for ts in sig_th_systs)
+                                )
                             }
+
+                            # Weight variations that should not change the total normalisation (pileup, PS):
+                            # the skims carry no varied sums of weights, so rescale each variation to the
+                            # nominal yield of this process summed over the fitted regions.
+                            norm_factors = {}
+                            for k in config.get("norm_preserving_systs", []):
+                                if k not in exp_syst_map:
+                                    continue
+                                tot = lambda sy: sum(
+                                    get_merged_template(infile_path, info["components"], r, binindex + 1, cat, msd, syst=sy)[0].sum()
+                                    for r in regions
+                                )
+                                n0 = tot("nominal")
+                                norm_factors[k] = tuple(n0 / max(tot(k + d), 1e-12) for d in ("Up", "Down"))
+                                print(f"  norm-preserving {k} for {proc_name}: up x{norm_factors[k][0]:.3f}, down x{norm_factors[k][1]:.3f}")
+
 
                             add_systematics(
                                 sample,
@@ -447,6 +525,7 @@ def rhalphabet(args):
                                 binindex + 1,
                                 cat,
                                 msd,
+                                norm_factors=norm_factors,
                             )
 
                             # JMS/R systematics
@@ -454,7 +533,26 @@ def rhalphabet(args):
                                 k: v for k, v in syst_map.items() if k.startswith(("JMS", "JMR"))
                             }
 
-                            if proc_name in jmsr_processes:
+                            if proc_name in jmsr_processes and jmsr_event:
+                                # Up/down templates were filled event-by-event; read them from the ROOT file.
+                                # JMR below 1 can't be reached by smearing -> mirror the down around nominal.
+                                def _jmsr_tpl(s_name):
+                                    return get_merged_template(
+                                        infile_path, info["components"], region, binindex + 1, cat, msd, syst=s_name
+                                    )[0]
+
+                                morphed_nom = nominal
+                                jmsr_pairs = []
+                                for key_a, key_b in (("JMS", "JMSunconstrained"), ("JMR", "JMRunconstrained")):
+                                    k = next((k for k in (key_a, key_b) if k in jmsr_syst_map), None)
+                                    if k is None:
+                                        continue
+                                    up_vals, dn_vals = _jmsr_tpl(f"{k}Up"), _jmsr_tpl(f"{k}Down")
+                                    if key_a == "JMR" and jmsr_cfg.get("jmr", 1.0) - jmsr_cfg.get("jmr_unc", 0.1) < 1.0:
+                                        dn_vals = np.clip(2 * nominal - up_vals, 0.0, None)
+                                    jmsr_pairs.append((key_a, key_b, (up_vals, None, None), (dn_vals, None, None)))
+
+                            elif proc_name in jmsr_processes:
                                 # Build a MorphHistW2 from the already-loaded nominal template.
                                 sumw, edges, _name, sumw2 = templ
                                 morph = MorphHistW2((sumw, edges, sumw2))
@@ -478,6 +576,7 @@ def rhalphabet(args):
                                     ),
                                 ]
 
+                            if proc_name in jmsr_processes:
                                 for key_a, key_b, (up_vals, _, _), (dn_vals, _, _) in jmsr_pairs:
                                     active_key = next(
                                         (k for k in (key_a, key_b) if k in jmsr_syst_map), None
@@ -494,8 +593,17 @@ def rhalphabet(args):
                                             f"Max relative diff: {np.max(np.abs(morphed_nom - nominal) / np.maximum(nominal, 1e-10)):.4f}"
                                         )
 
+                                    _nuis = jmsr_syst_map[active_key]
+                                    if config.get("jmsr_decorrelate", False):
+                                        _fl = "bb" if proc_name.endswith("bb") else "ccs"
+                                        _base = "CMS_jms" if active_key.startswith("JMS") else "CMS_jmr"
+                                        _nm = f"{_base}_{year}_{_fl}"
+                                        if _nm not in jmsr_nuis_cache:
+                                            _u = "unconstrained" in active_key
+                                            jmsr_nuis_cache[_nm] = rl.NuisanceParameter(_nm, "shapeU", lo=-JMSR_RANGE, hi=JMSR_RANGE) if _u else rl.NuisanceParameter(_nm, "shape")
+                                        _nuis = jmsr_nuis_cache[_nm]
                                     sample.setParamEffect(
-                                        jmsr_syst_map[active_key],
+                                        _nuis,
                                         safe_ratio(
                                             up_vals, morphed_nom
                                         ),  # take the ratio between up and nominal
@@ -908,5 +1016,10 @@ if __name__ == "__main__":
     )
     parser.add_argument("--analysis", required=True)
     parser.add_argument("--debug", action="store_true", help="Enter debug mode")
+    parser.add_argument(
+        "--accept-approx-qcdfit",
+        action="store_true",
+        help="Accept a QCD MC transfer-factor fit with status 1 and covQual >= 2",
+    )
     args = parser.parse_args()
     rhalphabet(args)

@@ -1,0 +1,190 @@
+{
+    "data_obs_name": "EGammadata",
+    "root_filename": "fitting_{year}_zgcr_regmass_pho220_syst.root",
+    "qcd_proc": "GJets",
+    "pt_min_scale": 250.0,
+    "photon_pt_min": 220.0,
+    "stitch_ptg": true,
+    "regions_to_fit": [
+        "bb",
+        "cc"
+    ],
+    "use_modified_disc": true,
+    "use_regressed_mass": true,
+    "do_systematics": true,
+    "active_systematics": [
+        "JMSunconstrained",
+        "JMRunconstrained",
+        "VJets",
+        "pileup",
+        "photon_ID",
+        "ISRPartonShower",
+        "FSRPartonShower"
+    ],
+    "jmsr_mode": "event",
+    "jmsr_event": {
+        "_doc": "m' = m*JMS*(1+z*sqrt(JMR^2-1)*sigma/m), z~N(0,1) per event (Duarte gist). sigma = std of the Z->bb generic-mass template (pass_bb, 2024). 1 sigma: JMS 1% (~0.9 GeV), JMR 10%.",
+        "jms": 1.0,
+        "jmr": 1.0,
+        "jms_unc": 0.01,
+        "jmr_unc": 0.1,
+        "sigma": 10.0,
+        "seed": 42
+    },
+    "jmsr_nuis_range": 10,
+    "jmsr_processes": [
+        "zgammabb",
+        "zgammacc",
+        "wgammacs"
+    ],
+    "rho_scaling_max": -1.0,
+    "samples_qq": [
+        "Wjets",
+        "Zjets",
+        "Wgamma",
+        "Zgamma",
+        "TTGamma"
+    ],
+    "observable": {
+        "name": "regmass",
+        "branch_name": "FatJet0_ParTmassGeneric",
+        "min": 60,
+        "max": 220,
+        "nbins": 20
+    },
+    "categories": {
+        "zgcr": {
+            "name": "control-zgamma",
+            "bins": [
+                250,
+                1200
+            ],
+            "bin_branch": "FatJet0_pt",
+            "bin_prefix": "pt",
+            "tfmc_order": {
+                "bb": {
+                    "pt": 0,
+                    "rho": 1
+                },
+                "cc": {
+                    "pt": 0,
+                    "rho": 1
+                }
+            },
+            "tfres_order": {
+                "bb": {
+                    "pt": 0,
+                    "rho": 0
+                },
+                "cc": {
+                    "pt": 0,
+                    "rho": 0
+                }
+            },
+            "tfmc_order_by_period": {
+                "_ftest": "26Nov24_ftest220 (photon pT > 220, 500 toys, p < 0.05 -> higher order). 2024: default orders. 2022all, 2023all: MC TF cc rho 1 vs 0 not needed (p = 0.16, 0.71).",
+                "2022all": {
+                    "cc": {
+                        "pt": 0,
+                        "rho": 0
+                    }
+                },
+                "2023all": {
+                    "cc": {
+                        "pt": 0,
+                        "rho": 0
+                    }
+                }
+            }
+        }
+    },
+    "process_groups": {
+        "zgammabb": {
+            "components": [
+                [
+                    "Zgamma",
+                    "bb"
+                ],
+                [
+                    "Zjets",
+                    "bb"
+                ]
+            ],
+            "is_signal": true
+        },
+        "zgammacc": {
+            "components": [
+                [
+                    "Zgamma",
+                    "c"
+                ],
+                [
+                    "Zjets",
+                    "c"
+                ]
+            ],
+            "is_signal": true
+        },
+        "wgammacs": {
+            "components": [
+                [
+                    "Wgamma",
+                    "c"
+                ],
+                [
+                    "Wjets",
+                    "c"
+                ]
+            ],
+            "is_signal": false
+        },
+        "other": {
+            "components": [
+                [
+                    "Wgamma",
+                    "bb"
+                ],
+                [
+                    "Wjets",
+                    "bb"
+                ],
+                [
+                    "Zgamma",
+                    "light"
+                ],
+                [
+                    "Wgamma",
+                    "light"
+                ],
+                [
+                    "Zjets",
+                    "light"
+                ],
+                [
+                    "Wjets",
+                    "light"
+                ],
+                [
+                    "ttbar",
+                    ""
+                ]
+            ],
+            "is_signal": false
+        }
+    },
+    "physics_model": {
+        "main": {
+            "model": "HiggsAnalysis.CombinedLimit.PhysicsModel:multiSignalModel",
+            "maps": [
+                "map=.*/zgammabb:r_bb[1,-100,100]",
+                "map=.*/zgammacc:r_cc[1,-100,100]"
+            ]
+        }
+    },
+    "ps_on_all_mc": true,
+    "norm_preserving_systs": [
+        "pileup",
+        "ISRPartonShower",
+        "FSRPartonShower"
+    ]
+}
