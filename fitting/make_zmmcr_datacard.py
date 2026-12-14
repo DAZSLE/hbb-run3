@@ -8,8 +8,10 @@ The Z→μμ CR is a simple template fit to the dimuon invariant mass (mll)
 distribution. No QCD transfer factor is needed — the dominant process is
 DY (Z→μμ, grouped as 'zmm'), with small ttbar, W+jets, and other backgrounds.
 
-The resulting datacard is intended for use in the combined fit alongside the
-Z+γ CR, where the shared JMS/JMR nuisance parameters are constrained.
+The resulting datacard is combined with the Z+γ CR. The two share z_norm (the
+Z+γ normalisation), so this region separates the tagging scale factors r_bb and
+r_ccs from the overall Z+γ rate. It carries no JMS/JMR nuisances: those are
+constrained by the jet mass peaks in the Z+γ region itself.
 
 Input ROOT files are produced by:
     python make_hists.py --region zmmcr --year <year> --tag <tag> ...
