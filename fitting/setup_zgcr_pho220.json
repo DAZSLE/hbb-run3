@@ -76,6 +76,21 @@
                     "pt": 0,
                     "rho": 0
                 }
+            },
+            "tfmc_order_by_period": {
+                "_ftest": "26Nov24_ftest220 (photon pT > 220, 500 toys, p < 0.05 -> higher order). 2024: default orders. 2022all, 2023all: MC TF cc rho 1 vs 0 not needed (p = 0.16, 0.71).",
+                "2022all": {
+                    "cc": {
+                        "pt": 0,
+                        "rho": 0
+                    }
+                },
+                "2023all": {
+                    "cc": {
+                        "pt": 0,
+                        "rho": 0
+                    }
+                }
             }
         }
     },

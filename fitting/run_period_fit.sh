@@ -1,24 +1,23 @@
 #!/bin/bash
-# run_combined_ccs_fit.sh
-# Combined Z+gamma + Z->mumu fit, ccs-JOINT model (the default):
-#   zgammabb -> r_bb ;  zgammacc AND wgammacs -> r_ccs ;  z_norm shared with the mumu CR.
-# Requires cmsenv. Uses existing datacards (no histogramming).
-#
-# STANDARD reference = the mumu+GAMMA card (Zgamma->mumu, same production as Zgamma->bb).
-# Its z_norm carries the real Zgamma normalization; plain-DY mumu cannot (see METHOD_NOTE §4a0).
+# run_period_fit.sh: fit one period (a single era or a merged pair such as 2022all).
+# Puts that period's Z+γ cards (pass-bb, pass-cc, fail) and its Z→μμγ card into one card and fits them together:
+#   zgammabb -> r_bb ;  zgammacc and wgammacs -> r_ccs ;  z_norm on Zγ in both regions.
+# Needs cmsenv and existing datacards (make_datacards.py, make_zmmcr_datacard.py).
+# run_zgamma_chain.sh calls this once per period, then combines the periods.
 #
 # Usage:
-#   bash run_combined_ccs_fit.sh --year 2024 --tag 24Aug07_v15 [--model zgcr] [--zmmdir <path>] [--suffix _x]
-#   --model : zgcr datacard model name (make_datacards --analysis); default "zgcr" -> zgcrModel_YEAR
-#   --zmmdir: override the zmmcrModel dir; DEFAULT = mumu+gamma card (results_zmmcr_gamma_cards/...).
-#             For the old plain-DY reference pass:
-#             --zmmdir results/<TAG>/<YEAR>/datacards/zmmcrModel_<YEAR>
+#   bash run_period_fit.sh --year 2024 --tag <TAG> [--model zgcr] [--zmmdir <path>] [--suffix _x] [--extra '<combine options>']
+#   --model : Z+γ datacard model name (make_datacards --analysis); default "zgcr" -> zgcrModel_<YEAR>
+#   --zmmdir: μμγ card directory; default results_zmmcr_gamma_cards/<TAG>/<YEAR>/datacards/zmmcrModel_<YEAR>
+#   --suffix: appended to the output names, to keep several fits of the same cards apart
+# Outputs in results/<TAG>/<YEAR>/datacards/<model>_fit<suffix>_<YEAR>/:
+#   card_<YEAR>.txt, workspace_<YEAR>.root, fitDiagnostics_<YEAR>.root, higgsCombine_singles_<YEAR>.MultiDimFit.mH120.root
 set -e
 YEAR=2024
 TAG=24Aug07_v15
 MODEL=zgcr
 ZMMDIR=""
-SUFFIX="_mumugamma"
+SUFFIX=""
 EXTRA=""
 while [[ $# -gt 0 ]]; do
   case $1 in
@@ -34,9 +33,8 @@ done
 
 FITTING_DIR="$(cd "$(dirname "$0")" && pwd)"
 ZGCR_DIR="${FITTING_DIR}/results/${TAG}/${YEAR}/datacards/${MODEL}Model_${YEAR}"
-# DEFAULT reference = mumu+gamma card; override with --zmmdir
 ZMMCR_DIR="${ZMMDIR:-${FITTING_DIR}/results_zmmcr_gamma_cards/${TAG}/${YEAR}/datacards/zmmcrModel_${YEAR}}"
-OUTDIR="${FITTING_DIR}/results/${TAG}/${YEAR}/datacards/${MODEL}_combined_ccs${SUFFIX}_${YEAR}"
+OUTDIR="${FITTING_DIR}/results/${TAG}/${YEAR}/datacards/${MODEL}_fit${SUFFIX}_${YEAR}"
 
 mkdir -p "$OUTDIR"; cd "$OUTDIR"
 
@@ -58,28 +56,28 @@ combineCards.py \
     ptbin0zgcrpasscc${YEAR}=ptbin0zgcrpasscc${YEAR}.txt \
     ptbin0zgcrfail${YEAR}=ptbin0zgcrfail${YEAR}.txt \
     ptbin0zmmcrinclusive${YEAR}=ptbin0zmmcrinclusive${YEAR}.txt \
-    > combined_ccs_${YEAR}.txt
+    > card${SUFFIX}_${YEAR}.txt
 
-echo "=== ccs-joint workspace (zgammacc + wgammacs -> r_ccs) ==="
-text2workspace.py combined_ccs_${YEAR}.txt \
+echo "=== workspace (zgammabb -> r_bb; zgammacc + wgammacs -> r_ccs) ==="
+text2workspace.py card${SUFFIX}_${YEAR}.txt \
     -P HiggsAnalysis.CombinedLimit.PhysicsModel:multiSignalModel \
     --PO "map=.*/zgammabb:r_bb[1,-100,100]" \
     --PO "map=.*/zgammacc:r_ccs[1,-100,100]" \
     --PO "map=.*/wgammacs:r_ccs[1,-100,100]" \
-    -o workspace_ccs_${YEAR}.root
+    -o workspace${SUFFIX}_${YEAR}.root
 
 echo "=== FitDiagnostics (r_bb, r_ccs) ==="
-combine -M FitDiagnostics -d workspace_ccs_${YEAR}.root \
+combine -M FitDiagnostics -d workspace${SUFFIX}_${YEAR}.root \
     --redefineSignalPOIs r_bb,r_ccs \
     --saveShapes --saveWithUncertainties \
     --cminDefaultMinimizerStrategy 1 ${EXTRA} \
-    -n _ccs${SUFFIX}_${YEAR}
+    -n ${SUFFIX}_${YEAR}
 
 echo "=== MultiDimFit --algo singles (clean profiled errors on r_bb, r_ccs, z_norm) ==="
-combine -M MultiDimFit -d workspace_ccs_${YEAR}.root --algo singles \
+combine -M MultiDimFit -d workspace${SUFFIX}_${YEAR}.root --algo singles \
     --redefineSignalPOIs r_bb,r_ccs,z_norm \
     --cminDefaultMinimizerStrategy 1 ${EXTRA} \
-    -n _ccs${SUFFIX}_singles_${YEAR}
+    -n _singles${SUFFIX}_${YEAR}
 
 echo ""
-echo "Done (ccs-joint). Results in: $OUTDIR"
+echo "Done. Results in: $OUTDIR"

@@ -43,6 +43,17 @@ lumi_err = {"2022": 1.01, "2023": 1.02, "2024": 1.02}  # 2024: TODO get official
 eps = 0.001
 
 
+def tf_order(cat_cfg, kind, reg, period):
+    """Polynomial order {"pt": n, "rho": m} of a transfer factor ("tfmc_order" or "tfres_order").
+
+    The category's "<kind>" holds the default; "<kind>_by_period" overrides it per fitted
+    period (e.g. "2022all"), as chosen by the F-test for that period. Keys starting with "_"
+    are notes (which F-test chose the orders) and are ignored.
+    """
+    override = cat_cfg.get(f"{kind}_by_period", {}).get(period, {})
+    return override.get(reg, cat_cfg[kind][reg])
+
+
 def rhalphabet(args):
     # ---------------------------------------------------------
     # 1. SETUP & LOAD CONFIG
@@ -250,8 +261,9 @@ def rhalphabet(args):
                 # Initial Values Loading
                 initF = initvals_dir / f"initial_vals_{cat}_{reg}.json"
                 initial_vals = None
-                mc_pt_order = cats_cfg[cat]["tfmc_order"][reg]["pt"]
-                mc_rho_order = cats_cfg[cat]["tfmc_order"][reg]["rho"]
+                mc_order = tf_order(cats_cfg[cat], "tfmc_order", reg, year)
+                mc_pt_order, mc_rho_order = mc_order["pt"], mc_order["rho"]
+                print(f"  {cat} {reg} {year}: MC TF order pt {mc_pt_order}, rho {mc_rho_order}")
                 if initF.exists():
                     with initF.open() as f:
                         loaded = np.array(json.load(f)["initial_vals"])
@@ -396,8 +408,9 @@ def rhalphabet(args):
             )
 
             # Residual
-            res_pt_order = cats_cfg[cat]["tfres_order"][reg]["pt"]
-            res_rho_order = cats_cfg[cat]["tfres_order"][reg]["rho"]
+            res_order = tf_order(cats_cfg[cat], "tfres_order", reg, year)
+            res_pt_order, res_rho_order = res_order["pt"], res_order["rho"]
+            print(f"  {cat} {reg} {year}: residual TF order pt {res_pt_order}, rho {res_rho_order}")
             resid_init = np.full((res_pt_order + 1, res_rho_order + 1), 1.0)
             tf_dataResidual = rl.BasisPoly(
                 f"tf_dataResidual_{year}{cat}{reg}",
