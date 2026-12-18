@@ -1,0 +1,646 @@
+{
+ "schema_version": 2,
+ "description": "hbb jet-trigger SFs, candidate AK8 jet pT x TXbb",
+ "corrections": [
+  {
+   "name": "jet_trigger_sf_2022",
+   "description": "Jet-trigger SF (QCD mu-enriched method), candidate AK8 jet pT x TXbb = Xbb/(Xbb+QCD); unc = stat (+) |QCDmu - tight ttbar| (+) |1-alpha|",
+   "version": 1,
+   "inputs": [
+    {
+     "name": "systematic",
+     "type": "string",
+     "description": "nominal, up, down"
+    },
+    {
+     "name": "pt",
+     "type": "real",
+     "description": "candidate AK8 jet pT [GeV]"
+    },
+    {
+     "name": "txbb",
+     "type": "real",
+     "description": "Xbb / (Xbb + QCD) of the candidate jet"
+    }
+   ],
+   "output": {
+    "name": "weight",
+    "type": "real"
+   },
+   "data": {
+    "nodetype": "category",
+    "input": "systematic",
+    "content": [
+     {
+      "key": "nominal",
+      "value": {
+       "nodetype": "multibinning",
+       "inputs": [
+        "pt",
+        "txbb"
+       ],
+       "edges": [
+        [
+         350.0,
+         450.0,
+         1200.0
+        ],
+        [
+         0.0,
+         0.4,
+         0.6,
+         1.0
+        ]
+       ],
+       "content": [
+        1.0364782287491756,
+        0.9656407089949344,
+        0.9742011204927308,
+        0.9799,
+        0.9956,
+        0.9983
+       ],
+       "flow": "clamp"
+      }
+     },
+     {
+      "key": "up",
+      "value": {
+       "nodetype": "multibinning",
+       "inputs": [
+        "pt",
+        "txbb"
+       ],
+       "edges": [
+        [
+         350.0,
+         450.0,
+         1200.0
+        ],
+        [
+         0.0,
+         0.4,
+         0.6,
+         1.0
+        ]
+       ],
+       "content": [
+        1.1394436560683188,
+        0.9935484862053334,
+        0.9811034792947447,
+        0.9875885587255439,
+        1.0217406201941996,
+        1.0021972242365196
+       ],
+       "flow": "clamp"
+      }
+     },
+     {
+      "key": "down",
+      "value": {
+       "nodetype": "multibinning",
+       "inputs": [
+        "pt",
+        "txbb"
+       ],
+       "edges": [
+        [
+         350.0,
+         450.0,
+         1200.0
+        ],
+        [
+         0.0,
+         0.4,
+         0.6,
+         1.0
+        ]
+       ],
+       "content": [
+        0.9335128014300325,
+        0.9377329317845353,
+        0.9672987616907168,
+        0.9722114412744561,
+        0.9694593798058004,
+        0.9944027757634805
+       ],
+       "flow": "clamp"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "jet_trigger_sf_2022EE",
+   "description": "Jet-trigger SF (QCD mu-enriched method), candidate AK8 jet pT x TXbb = Xbb/(Xbb+QCD); unc = stat (+) |QCDmu - tight ttbar| (+) |1-alpha|",
+   "version": 1,
+   "inputs": [
+    {
+     "name": "systematic",
+     "type": "string",
+     "description": "nominal, up, down"
+    },
+    {
+     "name": "pt",
+     "type": "real",
+     "description": "candidate AK8 jet pT [GeV]"
+    },
+    {
+     "name": "txbb",
+     "type": "real",
+     "description": "Xbb / (Xbb + QCD) of the candidate jet"
+    }
+   ],
+   "output": {
+    "name": "weight",
+    "type": "real"
+   },
+   "data": {
+    "nodetype": "category",
+    "input": "systematic",
+    "content": [
+     {
+      "key": "nominal",
+      "value": {
+       "nodetype": "multibinning",
+       "inputs": [
+        "pt",
+        "txbb"
+       ],
+       "edges": [
+        [
+         350.0,
+         450.0,
+         1200.0
+        ],
+        [
+         0.0,
+         0.4,
+         0.6,
+         1.0
+        ]
+       ],
+       "content": [
+        1.1311143844575047,
+        1.001030452303325,
+        1.0086897375959831,
+        0.9995,
+        1.005,
+        1.0031
+       ],
+       "flow": "clamp"
+      }
+     },
+     {
+      "key": "up",
+      "value": {
+       "nodetype": "multibinning",
+       "inputs": [
+        "pt",
+        "txbb"
+       ],
+       "edges": [
+        [
+         350.0,
+         450.0,
+         1200.0
+        ],
+        [
+         0.0,
+         0.4,
+         0.6,
+         1.0
+        ]
+       ],
+       "content": [
+        1.2460467261893333,
+        1.0118300451143671,
+        1.0219153985920368,
+        1.001542624956515,
+        1.019887468870847,
+        1.0075722579946667
+       ],
+       "flow": "clamp"
+      }
+     },
+     {
+      "key": "down",
+      "value": {
+       "nodetype": "multibinning",
+       "inputs": [
+        "pt",
+        "txbb"
+       ],
+       "edges": [
+        [
+         350.0,
+         450.0,
+         1200.0
+        ],
+        [
+         0.0,
+         0.4,
+         0.6,
+         1.0
+        ]
+       ],
+       "content": [
+        1.016182042725676,
+        0.9902308594922831,
+        0.9954640765999294,
+        0.9974573750434852,
+        0.9901125311291528,
+        0.9986277420053336
+       ],
+       "flow": "clamp"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "jet_trigger_sf_2023",
+   "description": "Jet-trigger SF (QCD mu-enriched method), candidate AK8 jet pT x TXbb = Xbb/(Xbb+QCD); unc = stat (+) |QCDmu - tight ttbar| (+) |1-alpha|",
+   "version": 1,
+   "inputs": [
+    {
+     "name": "systematic",
+     "type": "string",
+     "description": "nominal, up, down"
+    },
+    {
+     "name": "pt",
+     "type": "real",
+     "description": "candidate AK8 jet pT [GeV]"
+    },
+    {
+     "name": "txbb",
+     "type": "real",
+     "description": "Xbb / (Xbb + QCD) of the candidate jet"
+    }
+   ],
+   "output": {
+    "name": "weight",
+    "type": "real"
+   },
+   "data": {
+    "nodetype": "category",
+    "input": "systematic",
+    "content": [
+     {
+      "key": "nominal",
+      "value": {
+       "nodetype": "multibinning",
+       "inputs": [
+        "pt",
+        "txbb"
+       ],
+       "edges": [
+        [
+         350.0,
+         450.0,
+         1200.0
+        ],
+        [
+         0.0,
+         0.4,
+         0.6,
+         1.0
+        ]
+       ],
+       "content": [
+        1.1366974015856002,
+        1.050845999915248,
+        1.02111155489777,
+        1.0046,
+        1.01,
+        1.003
+       ],
+       "flow": "clamp"
+      }
+     },
+     {
+      "key": "up",
+      "value": {
+       "nodetype": "multibinning",
+       "inputs": [
+        "pt",
+        "txbb"
+       ],
+       "edges": [
+        [
+         350.0,
+         450.0,
+         1200.0
+        ],
+        [
+         0.0,
+         0.4,
+         0.6,
+         1.0
+        ]
+       ],
+       "content": [
+        1.2421873347102397,
+        1.1313023099791442,
+        1.0571860581929087,
+        1.0091506773917553,
+        1.0271835000121459,
+        1.0106981425461807
+       ],
+       "flow": "clamp"
+      }
+     },
+     {
+      "key": "down",
+      "value": {
+       "nodetype": "multibinning",
+       "inputs": [
+        "pt",
+        "txbb"
+       ],
+       "edges": [
+        [
+         350.0,
+         450.0,
+         1200.0
+        ],
+        [
+         0.0,
+         0.4,
+         0.6,
+         1.0
+        ]
+       ],
+       "content": [
+        1.0312074684609607,
+        0.9703896898513518,
+        0.9850370516026314,
+        1.0000493226082445,
+        0.9928164999878542,
+        0.995301857453819
+       ],
+       "flow": "clamp"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "jet_trigger_sf_2023BPix",
+   "description": "Jet-trigger SF (QCD mu-enriched method), candidate AK8 jet pT x TXbb = Xbb/(Xbb+QCD); unc = stat (+) |QCDmu - tight ttbar| (+) |1-alpha|",
+   "version": 1,
+   "inputs": [
+    {
+     "name": "systematic",
+     "type": "string",
+     "description": "nominal, up, down"
+    },
+    {
+     "name": "pt",
+     "type": "real",
+     "description": "candidate AK8 jet pT [GeV]"
+    },
+    {
+     "name": "txbb",
+     "type": "real",
+     "description": "Xbb / (Xbb + QCD) of the candidate jet"
+    }
+   ],
+   "output": {
+    "name": "weight",
+    "type": "real"
+   },
+   "data": {
+    "nodetype": "category",
+    "input": "systematic",
+    "content": [
+     {
+      "key": "nominal",
+      "value": {
+       "nodetype": "multibinning",
+       "inputs": [
+        "pt",
+        "txbb"
+       ],
+       "edges": [
+        [
+         350.0,
+         450.0,
+         1200.0
+        ],
+        [
+         0.0,
+         0.4,
+         0.6,
+         1.0
+        ]
+       ],
+       "content": [
+        1.0138733697688638,
+        0.9766474749286189,
+        0.9912698571105087,
+        0.9878,
+        0.9921,
+        0.998
+       ],
+       "flow": "clamp"
+      }
+     },
+     {
+      "key": "up",
+      "value": {
+       "nodetype": "multibinning",
+       "inputs": [
+        "pt",
+        "txbb"
+       ],
+       "edges": [
+        [
+         350.0,
+         450.0,
+         1200.0
+        ],
+        [
+         0.0,
+         0.4,
+         0.6,
+         1.0
+        ]
+       ],
+       "content": [
+        1.0850652835042496,
+        0.9967341758384742,
+        1.0056884112341664,
+        1.006601160851998,
+        1.0038453064226809,
+        1.0163595011464754
+       ],
+       "flow": "clamp"
+      }
+     },
+     {
+      "key": "down",
+      "value": {
+       "nodetype": "multibinning",
+       "inputs": [
+        "pt",
+        "txbb"
+       ],
+       "edges": [
+        [
+         350.0,
+         450.0,
+         1200.0
+        ],
+        [
+         0.0,
+         0.4,
+         0.6,
+         1.0
+        ]
+       ],
+       "content": [
+        0.9426814560334781,
+        0.9565607740187636,
+        0.9768513029868512,
+        0.9689988391480019,
+        0.9803546935773191,
+        0.9796404988535244
+       ],
+       "flow": "clamp"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "jet_trigger_sf_2024",
+   "description": "Jet-trigger SF (QCD mu-enriched method), candidate AK8 jet pT x TXbb = Xbb/(Xbb+QCD); unc = stat (+) |QCDmu - tight ttbar| (+) |1-alpha|",
+   "version": 1,
+   "inputs": [
+    {
+     "name": "systematic",
+     "type": "string",
+     "description": "nominal, up, down"
+    },
+    {
+     "name": "pt",
+     "type": "real",
+     "description": "candidate AK8 jet pT [GeV]"
+    },
+    {
+     "name": "txbb",
+     "type": "real",
+     "description": "Xbb / (Xbb + QCD) of the candidate jet"
+    }
+   ],
+   "output": {
+    "name": "weight",
+    "type": "real"
+   },
+   "data": {
+    "nodetype": "category",
+    "input": "systematic",
+    "content": [
+     {
+      "key": "nominal",
+      "value": {
+       "nodetype": "multibinning",
+       "inputs": [
+        "pt",
+        "txbb"
+       ],
+       "edges": [
+        [
+         350.0,
+         450.0,
+         1200.0
+        ],
+        [
+         0.0,
+         0.4,
+         0.6,
+         1.0
+        ]
+       ],
+       "content": [
+        0.834963026184875,
+        0.9002396247738242,
+        0.942601101879463,
+        0.9958,
+        0.9973,
+        0.9996
+       ],
+       "flow": "clamp"
+      }
+     },
+     {
+      "key": "up",
+      "value": {
+       "nodetype": "multibinning",
+       "inputs": [
+        "pt",
+        "txbb"
+       ],
+       "edges": [
+        [
+         350.0,
+         450.0,
+         1200.0
+        ],
+        [
+         0.0,
+         0.4,
+         0.6,
+         1.0
+        ]
+       ],
+       "content": [
+        0.8789754744082773,
+        0.9320790351988205,
+        0.9599828933943263,
+        0.9964263707429264,
+        1.001674396146493,
+        1.0020334898926566
+       ],
+       "flow": "clamp"
+      }
+     },
+     {
+      "key": "down",
+      "value": {
+       "nodetype": "multibinning",
+       "inputs": [
+        "pt",
+        "txbb"
+       ],
+       "edges": [
+        [
+         350.0,
+         450.0,
+         1200.0
+        ],
+        [
+         0.0,
+         0.4,
+         0.6,
+         1.0
+        ]
+       ],
+       "content": [
+        0.7909505779614726,
+        0.868400214348828,
+        0.9252193103645997,
+        0.9951736292570736,
+        0.9929256038535071,
+        0.9971665101073435
+       ],
+       "flow": "clamp"
+      }
+     }
+    ]
+   }
+  }
+ ]
+}
