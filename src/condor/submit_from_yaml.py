@@ -29,7 +29,7 @@ if __name__ == "__main__":
             continue
         print(f"Submitting for year {key}")
         for sample, sdict in tdict.items():
-            args.samples = [sample]
+            args.samples = [sample.replace("_FEWERFILES", "") ]
             subsamples = sdict.get("subsamples", [])
             files_per_job = sdict["files_per_job"]
             if isinstance(files_per_job, dict):

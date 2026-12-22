@@ -32,16 +32,16 @@ def trig_match_sel(
     return trig_obj_sel
 
 
-def good_photons(photons: PhotonArray):
+def good_photons(photons: PhotonArray, pt_type):
 
-    sel = (photons.pt > 15) & (photons.isScEtaEB | photons.isScEtaEE) & (photons.mvaID_WP80)
+    sel = (getattr(photons, pt_type) > 15) & (photons.isScEtaEB | photons.isScEtaEE) & (photons.mvaID_WP80)
 
     return photons[sel]
 
 
-def tight_photons(photons: PhotonArray):
+def tight_photons(photons: PhotonArray, pt_type):
 
-    sel = (photons.pt > 30) & (photons.isScEtaEB | photons.isScEtaEE) & (photons.cutBased == 3)
+    sel = (getattr(photons, pt_type) > 30) & (photons.isScEtaEB | photons.isScEtaEE) & (photons.cutBased == 3)
 
     return photons[sel]
 
@@ -51,7 +51,7 @@ def loose_muons(muons: MuonArray, pt_type):
         (getattr(muons, pt_type) > 10)
         & (np.abs(muons.eta) < 2.4)
         & (muons.looseId)
-        & (muons.pfRelIso04_all < 0.15)
+        & (muons.pfRelIso04_all < 0.25) # PFRelIso Loose Requirement
         & (
             ((abs(muons.eta) < 1.479) & (abs(muons.dz) < 0.1) & (abs(muons.dxy) < 0.05))
             | ((abs(muons.eta) >= 1.479) & (abs(muons.dz) < 0.2) & (abs(muons.dxy) < 0.1))
@@ -61,19 +61,23 @@ def loose_muons(muons: MuonArray, pt_type):
 
 def highpt_muons(muons: MuonArray, pt_type):
     
-    loosemuons = loose_muons(muons, pt_type)
-
     sel = (
-        (getattr(loosemuons, pt_type) > 30)
-        & (loosemuons.highPtId == 2) #1=pass tracker highPtId, 2=pass global highPtId
-        & (loosemuons.isGlobal)
+        (getattr(muons, pt_type) > 50)
+        & (np.abs(muons.eta) < 2.4)
+        & (muons.highPtId == 2) #1=pass tracker highPtId, 2=pass global highPtId
+        & (muons.isGlobal)
+        & (muons.tkRelIso < 0.10) # TkRelIso Loose Requirement
+        & (
+            ((abs(muons.eta) < 1.479) & (abs(muons.dz) < 0.1) & (abs(muons.dxy) < 0.05))
+            | ((abs(muons.eta) >= 1.479) & (abs(muons.dz) < 0.2) & (abs(muons.dxy) < 0.1))
+        )
     )
-    return loosemuons[sel]
+    return muons[sel]
 
 
-def good_electrons(electrons: ElectronArray):
+def good_electrons(electrons: ElectronArray, pt_type):
     sel = (
-        (electrons.pt > 10)
+        (getattr(electrons, pt_type) > 10)
         & (abs(electrons.eta) < 2.5)
         & (electrons.pfRelIso03_all < 0.15)
         & (electrons.mvaNoIso_WP90)
@@ -89,7 +93,7 @@ def good_electrons(electrons: ElectronArray):
     return electrons[sel]
 
 
-def set_ak4jets(jets: JetArray, isRealData: bool, year: str, nano_version: str, event_rho):
+def set_ak4jets(jets: JetArray, isRealData: bool, year: str, nano_version: str, event_rho, event_run):
     """
     Jet ID fix for NanoAOD v12 copying
     # https://gitlab.cern.ch/cms-jetmet/coordination/coordination/-/issues/117#note_8880716
@@ -123,6 +127,7 @@ def set_ak4jets(jets: JetArray, isRealData: bool, year: str, nano_version: str, 
     jets["pt_raw"] = (1 - jets.rawFactor) * jets.pt
     jets["mass_raw"] = (1 - jets.rawFactor) * jets.mass
     jets["event_rho"] = ak.broadcast_arrays(event_rho, jets.pt)[0]
+    jets["event_run"] = ak.broadcast_arrays(event_run, jets.pt)[0]
     if not isRealData:  # only for jer
         jets["pt_gen"] = ak.values_astype(ak.fill_none(jets.matched_gen.pt, 0), np.float32)
 
@@ -130,23 +135,31 @@ def set_ak4jets(jets: JetArray, isRealData: bool, year: str, nano_version: str, 
 
 
 # ak4 jet definition
-def good_ak4jets(jets: JetArray):
+def good_ak4jets(jets: JetArray, year: str):
     # Since the main AK4 collection for Run3 is the AK4 Puppi collection, jets originating from pileup are already suppressed at the jet clustering level
     # PuID might only be needed for forward region (WIP)
 
     # JETID: https://twiki.cern.ch/twiki/bin/viewauth/CMS/JetID13p6TeV
-    sel = (
+    base_sel = (
         (jets.pt > 30)
         & (jets.jetidtight)
         & (jets.jetidtightlepveto)
         & (abs(jets.eta) < 5.0)
+        
+        #HE correction - 22/23/24
         & ~((jets.pt <= 50) & (abs(jets.eta) > 2.5) & (abs(jets.eta) < 3.0))
     )
+    
+    #HF correction - 22/23 only
+    sel = base_sel
+    if year == "2022" or year == "2022EE" or year == "2023" or year == "2023BPix":
+        sel = base_sel & ~(jets.pt <= 50 & (abs(jets.eta) > 3.0) & (abs(jets.eta) < 5.0))
+        
 
     return jets[sel]
 
 
-def set_ak8jets(fatjets: FatJetArray, isRealData: bool, year: str, nano_version: str, event_rho):
+def set_ak8jets(fatjets: FatJetArray, isRealData: bool, year: str, nano_version: str, event_rho, event_run):
 
     if "v12" in nano_version:
         fatjets["jetidtight"] = fatjets.isTight
@@ -168,7 +181,7 @@ def set_ak8jets(fatjets: FatJetArray, isRealData: bool, year: str, nano_version:
             fatjets.globalParT3_Xcc + fatjets.globalParT3_QCD
         )
         fatjets["ParTPXbbXcc"] = (fatjets.globalParT3_Xbb + fatjets.globalParT3_Xcc) / (
-            fatjets.globalParT3_Xbb + fatjets.globalParT3_Xcc + fatjets.globalParT3_QCD
+            fatjets.globalParT3_Xbb + fatjets.globalParT3_Xcc + fatjets.globalParT3_Xcs + fatjets.globalParT3_QCD
         )
 
         # ParT masses were trained with the masses WITHOUT the jet mass correction, so we have to undo the correction here
@@ -193,6 +206,7 @@ def set_ak8jets(fatjets: FatJetArray, isRealData: bool, year: str, nano_version:
     fatjets["pt_raw"] = (1 - fatjets.rawFactor) * fatjets.pt
     fatjets["mass_raw"] = (1 - fatjets.rawFactor) * fatjets.mass
     fatjets["event_rho"] = ak.broadcast_arrays(event_rho, fatjets.pt)[0]
+    fatjets["event_run"] = ak.broadcast_arrays(event_run, fatjets.pt)[0]
     if not isRealData:  # only for jer
         fatjets["pt_gen"] = ak.values_astype(ak.fill_none(fatjets.matched_gen.pt, 0), np.float32)
     return fatjets

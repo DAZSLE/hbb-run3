@@ -141,17 +141,50 @@ def gen_selection_V(
     return {**GenVVars}
 
 
+def gen_photon_lhe(events: NanoEventsArray):
+    """Leading LHE-level photon pT — the AN-23-206 App. H stitching variable.
+
+    The NLO photon-pT-binned V+gamma samples have their gridpack pT binning applied at
+    LHE level, so LHEPart_pt of the photon is exactly the quantity the bin boundaries
+    (100/200/400/600) are defined on. Stitching must cut on this, not the post-shower
+    gen photon pT (a proxy smeared by the parton shower). Confirmed present in central
+    2024 v15 and private PFNano 2022/2023 inputs (100% of events have a status-1 LHE
+    photon). See AN-23-206 App. H/W.
+    """
+    photons = events.LHEPart[abs(events.LHEPart.pdgId) == G_PDGID]
+    # leading (highest-pT) LHE photon; -1 sentinel for the (empirically absent) no-photon case
+    return {"LHEGammaPt": ak.fill_none(ak.max(photons.pt, axis=1), -1.0)}
+
+
 def gen_selection_Vg(
     events: NanoEventsArray,
     fatjets: FatJetArray,
 ):
-    # call gen selection V to extract the Z/W
+    """Hadronic V+gamma (ZGto2QG, WGto2QG): V->qq reconstruction + LHE photon pT."""
     GenVVars = gen_selection_V(events, fatjets)
+    return {**GenVVars, **gen_photon_lhe(events)}
 
-    gammas = events.GenPart[
-        (abs(events.GenPart.pdgId) == G_PDGID) * events.GenPart.hasFlags(GEN_FLAGS)
-    ]
-    gammas = ak.firsts(gammas)
-    GenGammaVars = {f"GenGamma{key}": gammas[var] for (var, key) in P4.items()}
 
-    return {**GenVVars, **GenGammaVars}
+def gen_selection_Vg_leptonic(
+    events: NanoEventsArray,
+    fatjets: FatJetArray,
+):
+    """Leptonic V+gamma (DYGto2LG, WGtoLNuG): LHE photon pT only.
+
+    Skips the hadronic V->qq reconstruction of gen_selection_V (the V children are
+    leptons/neutrinos here, not quarks), storing just LHEGammaPt, the stitching variable.
+    """
+    return {**gen_photon_lhe(events)}
+
+
+def gen_selection_GJets(
+    events: NanoEventsArray,
+    fatjets: FatJetArray,  # noqa: ARG001
+):
+    """Photon+jets (GJ_PTG-*, GJ_Bin-PTG-*): LHE photon pT only.
+
+    The GJets samples are binned in photon pT at LHE level (PTG-20to100/100to200/...),
+    so LHEGammaPt is the variable to stitch / check the bin boundaries on. No boson to
+    reconstruct here.
+    """
+    return {**gen_photon_lhe(events)}

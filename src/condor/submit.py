@@ -14,6 +14,8 @@ from pathlib import Path
 from string import Template
 
 from hbb import run_utils
+from hbb.corrections import mupt_variations, egm_variations
+from hbb.jerc_eras import jerc_variations, jes_reducedsources
 
 t2_redirectors = {
     "lpc": "root://cmseos.fnal.gov//",
@@ -33,6 +35,16 @@ def write_template(templ_file: str, out_file: str, templ_args: dict):
 def main(args):
     # check that branch exists
     # run_utils.check_branch(args.git_branch, args.allow_diff_local_repo)
+    
+    
+    jes_sources = [i for i in jes_reducedsources["correlated"] + jes_reducedsources["both"]] + [f"{i}_{args.year[:4]}" for i in jes_reducedsources["uncorrelated"] + jes_reducedsources["both"]]
+
+    total_variations = (
+        ["nominal"]
+        + [f"{var}_{dir}" for x in jerc_variations for var in ([x] if x != "JES" else (f"{x}_{source}" for source in jes_sources)) for dir in ["Up", "Down"]]
+        + [f"{var}_{dir}" for var in mupt_variations for dir in ["Up", "Down"]]
+        + [f"{var}_{dir}" for var in egm_variations for dir in ["Up", "Down"]]
+    )
 
     if args.site == "lpc":
         try:
@@ -89,40 +101,43 @@ def main(args):
             njobs = ceil(tot_files / args.files_per_job)
 
             for j in range(njobs):
+                
+                for syst_var in ["nominal"] if "Run202" in subsample else total_variations:
 
-                prefix = f"{args.year}_{subsample}"
-                localcondor = f"{local_dir}/{prefix}_{j}.jdl"
-                jdl_args = {"dir": local_dir, "prefix": prefix, "jobid": j, "proxy": proxy}
-                write_template(jdl_templ, localcondor, jdl_args)
+                    prefix = f"{args.year}_{subsample}"
+                    localcondor = f"{local_dir}/{prefix}_{j}_{syst_var}.jdl"
+                    jdl_args = {"dir": local_dir, "prefix": prefix, "jobid": j, "proxy": proxy, "syst_variation": syst_var}
+                    write_template(jdl_templ, localcondor, jdl_args)
 
-                localsh = f"{local_dir}/{prefix}_{j}.sh"
-                sh_args = {
-                    "branch": args.git_branch,
-                    "script": args.script,
-                    "year": args.year,
-                    "starti": j * args.files_per_job,
-                    "endi": (j + 1) * args.files_per_job,
-                    "sample": sample,
-                    "subsample": subsample,
-                    "t2_prefixes": " ".join(t2_prefixes),
-                    "outdir": sample_dir,
-                    "jobnum": j,
-                    "nano_version": args.nano_version,
-                    "run_mode": args.run_mode,
-                    "BDT": args.BDT,
-                    "ttbar_category": args.ttbar_category,
-                }
-                write_template(sh_templ, localsh, sh_args)
-                os.system(f"chmod u+x {localsh}")
+                    localsh = f"{local_dir}/{prefix}_{j}_{syst_var}.sh"
+                    sh_args = {
+                        "branch": args.git_branch,
+                        "script": args.script,
+                        "year": args.year,
+                        "starti": j * args.files_per_job,
+                        "endi": (j + 1) * args.files_per_job,
+                        "sample": sample,
+                        "subsample": subsample,
+                        "t2_prefixes": " ".join(t2_prefixes),
+                        "outdir": sample_dir,
+                        "jobnum": j,
+                        "nano_version": args.nano_version,
+                        "run_mode": args.run_mode,
+                        "BDT": args.BDT,
+                        "ttbar_category": args.ttbar_category,
+                        "syst_variation": syst_var
+                    }
+                    write_template(sh_templ, localsh, sh_args)
+                    os.system(f"chmod u+x {localsh}")
 
-                if Path(f"{localcondor}.log").exists():
-                    Path(f"{localcondor}.log").unlink()
+                    if Path(f"{localcondor}.log").exists():
+                        Path(f"{localcondor}.log").unlink()
 
-                if args.submit:
-                    os.system(f"condor_submit {localcondor}")
-                else:
-                    print("To submit ", localcondor)
-                nsubmit = nsubmit + 1
+                    if args.submit:
+                        os.system(f"condor_submit {localcondor}")
+                    else:
+                        print("To submit ", localcondor)
+                    nsubmit = nsubmit + 1
 
     print(f"Total {nsubmit} jobs")
     print(f"Evaluate BDT: {args.BDT}")

@@ -120,10 +120,7 @@
         "QCD_HT-800to1000",
         "QCD_HT-1000to1200",
         "QCD_HT-1200to1500",
-        "QCD_HT-1500to2000",
-        "QCD_HT-2000",
-        "QCD_HT-40to70",
-        "QCD_HT-70to100"
+        "QCD_HT-1500to2000"
     ],
     "ttbar": [
         "TTto4Q",

@@ -14,7 +14,7 @@ def parse_common_args(parser):
         help="year",
         type=str,
         required=True,
-        choices=["2022", "2022EE", "2023", "2023BPix", "2024"],
+        choices=["2022", "2022EE", "2023", "2023BPix", "2024", "2025", "2026"],
     )
     parser.add_argument(
         "--samples",
