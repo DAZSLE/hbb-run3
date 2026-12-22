@@ -6,6 +6,8 @@ Lara Zygala March 2026
 """
 
 import functools
+import re
+from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import uproot
 import pickle
@@ -48,6 +50,50 @@ def cat_region(setup, region_key):
 
 #systematics special groupings
 folder_systs = ["JES", "JER", "UES", "MuonPTScale", "MuonPTRes"]
+
+# Regrouped JES sources: one skim folder per source since the 26Dec08 skims (before: a single "JES").
+# "JESRegrouped" in active_systematics stands for all of them.
+jes_regrouped_correlated = ["FlavorQCD", "RelativeBal", "Absolute", "BBEC1", "EC2", "HF"]
+jes_regrouped_uncorrelated = ["RelativeSample", "Absolute", "BBEC1", "EC2", "HF"]
+
+
+def incomplete_folders(data_dir, folders):
+    """[(dataset, variation, n_jobs, n_missing)] for (dataset, variation) skim folders that lack parquet files
+    of jobs that have a pickle: their yields would be low by about n_missing / n_jobs."""
+    def parts(d, pattern):
+        return {int(m.group(1)) for f in Path(d).glob("*") for m in [re.search(pattern, f.name)] if m}
+
+    def check(folder):
+        dataset, variation = folder
+        base = Path(data_dir) / dataset
+        jobs = parts(base / "pickles", r"^out_(\d+)\.pkl$")
+        found = set()
+        for region in (base / "parquet" / variation).glob("*"):
+            found |= parts(region, r"^part(\d+)\.parquet$")
+        return dataset, variation, len(jobs), len(jobs - found)
+
+    with ThreadPoolExecutor(16) as ex:
+        return [r for r in ex.map(check, sorted(set(folders))) if r[3]]
+
+
+def jes_regrouped_sources(year):
+    """Skim-folder names (without Up/Down); the year-dependent sources end in the 4-digit year."""
+    y = str(year)[:4]
+    return [f"JESRegrouped{s}" for s in jes_regrouped_correlated] + [f"JESRegrouped{s}{y}" for s in jes_regrouped_uncorrelated]
+
+
+def expand_systematics(active, year):
+    """active_systematics of a setup, with "JESRegrouped" replaced by its individual sources."""
+    out = []
+    for s in active:
+        out.extend(jes_regrouped_sources(year) if s == "JESRegrouped" else [s])
+    return out
+
+
+def is_folder_syst(name):
+    """Systematics read from their own skim folder (event-level shifts) rather than from a weight column."""
+    return name in folder_systs or name.startswith("JESRegrouped")
+
 analysis_systs = ["pdf_Higgs", "scalevar7pt", "scalevar3pt"]
 year_systs = ["btagSFb", "btagSFc", "btagSFlight"]
 sig_th_systs = ["pdf_Higgs", "ISRPartonShower", "FSRPartonShower", "QCDScale"]
@@ -229,6 +275,7 @@ def export_h_to_shelve(in_hist, h_name, output_pkl_path):
         else:
             db[h_name] = in_hist
 
+@functools.lru_cache(maxsize=None)
 def eos_exists(path):
     result = subprocess.run(
         ["xrdfs", "root://cmseos.fnal.gov", "stat", path],

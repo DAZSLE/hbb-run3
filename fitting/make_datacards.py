@@ -30,7 +30,9 @@ from template_utils import (
     year_systs,
     Zjets_thsysts,
     Wjets_thsysts,
-    sig_th_systs
+    sig_th_systs,
+    expand_systematics,
+    jes_regrouped_sources,
 )
 from scalesmear import MorphHistW2
 
@@ -143,6 +145,12 @@ def rhalphabet(args):
         available_exp_systs = {
             "pileup": rl.NuisanceParameter(f"CMS_PU_{year}", "lnN"),
             "JES": rl.NuisanceParameter(f"CMS_scale_j_{year}", "lnN"),
+            **{
+                src: rl.NuisanceParameter(
+                    "CMS_scale_j_" + src.replace("JESRegrouped", "").replace(year[:4], f"_{year[:4]}"), "lnN"
+                )
+                for src in jes_regrouped_sources(year)
+            },
             "JER": rl.NuisanceParameter(f"CMS_res_j_{year}", "lnN"),
             "UES": rl.NuisanceParameter(f"CMS_ues_j_{year}", "lnN"),
             "MuonPTScale": rl.NuisanceParameter(f"CMS_scale_m_{year}", "lnN"),
@@ -177,7 +185,7 @@ def rhalphabet(args):
         all_available = {**available_exp_systs, **theory_systs}
 
         # Pull active list from JSON config
-        active_list = config.get("active_systematics", [])
+        active_list = expand_systematics(config.get("active_systematics", []), year)
 
         def sys_check(sys_name):
             if sys_name in all_available:

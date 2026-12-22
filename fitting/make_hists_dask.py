@@ -24,7 +24,9 @@ from template_utils import (
     cat_pt_range,
     cat_region,
     cat_value,
-    folder_systs,
+    expand_systematics,
+    incomplete_folders,
+    is_folder_syst,
     year_systs,
     get_pdf_list,
     get_scale_list,
@@ -67,6 +69,11 @@ def submit_task(process, dataset, data_dir, load_cols, region, region_key, varia
     # load_samples only prints "Skipping" when a file or column cannot be read: make that a failed task
     if not events:
         raise RuntimeError(f"no events loaded for {dataset} {variation} {region_key}")
+    # get_sum_genweights falls back to 1 when a pickle has no sum of generator weights (e.g. overwritten
+    # by a variation job): the MC would not be normalised
+    for name, df in events.items():
+        if "data" not in name.lower() and "sum_genWeight" in df and len(df) and (df["sum_genWeight"] == 1).all():
+            raise RuntimeError(f"no sum of generator weights for {dataset}: check its pickles")
     if events:
         fill_binned_histogram(
             events,
@@ -176,10 +183,10 @@ def main(args):
         do_folder_systs = ["nominal"]
         col_systs = []
         if setup.get("do_systematics"):
-            active_syst = setup.get("active_systematics", [])
-            col_systs = [f"{s}{var}" for s in active_syst if s not in folder_systs and s not in ["pdf_Higgs", "QCDScale", "VJets"] and s not in year_systs for var in ("Up", "Down")]
+            active_syst = expand_systematics(setup.get("active_systematics", []), args.year)
+            col_systs = [f"{s}{var}" for s in active_syst if not is_folder_syst(s) and s not in ["pdf_Higgs", "QCDScale", "VJets"] and s not in year_systs for var in ("Up", "Down")]
             col_systs.extend([f"{s}_{args.year}{var}" for s in active_syst if s in year_systs for var in ("Up", "Down")])
-            do_folder_systs = ["nominal"] + [f"{s}{var}" for s in active_syst if s in folder_systs for var in ("Up", "Down")]
+            do_folder_systs = ["nominal"] + [f"{s}{var}" for s in active_syst if is_folder_syst(s) for var in ("Up", "Down")]
 
         for variation in do_folder_systs:
             if args.debug:
@@ -268,6 +275,12 @@ def main(args):
     if args.only:
         tasks = [t for t in tasks if args.only in (t["template_outfile"] or t["plotting_outfile"])]
     print(f"|{datetime.now()}| Number of tasks to submit: {len(tasks)}")
+    if tasks:
+        gaps = incomplete_folders(tasks[0]["data_dir"], [(t["dataset"], t["variation"]) for t in tasks])
+        for dataset, variation, n_jobs, n_missing in gaps:
+            print(f"Incomplete skim: {dataset} {variation}: {n_missing} of {n_jobs} files missing")
+        if any(n_missing > 0.05 * n_jobs for *_, n_jobs, n_missing in gaps) and not args.allow_incomplete:
+            raise RuntimeError("skim folders with more than 5 % of their files missing (--allow-incomplete to continue)")
     if args.local:
         # run the selected tasks in this process (no condor cluster), e.g. to redo a single failed task;
         # on workers utils.py is shipped next to this script, locally it lives in ../src/hbb
@@ -362,6 +375,7 @@ if __name__ == "__main__":
     )
 
     parser.add_argument("--only", default=None, help="Keep only tasks whose shelve name contains this string")
+    parser.add_argument("--allow-incomplete", action="store_true", help="Continue if skim folders miss more than 5%% of their files")
     parser.add_argument("--local", action="store_true", help="Run the tasks in this process instead of on a condor cluster")
     args = parser.parse_args()
 
