@@ -14,6 +14,7 @@ from pathlib import Path
 from datetime import datetime
 import os
 import subprocess
+import sys
 
 from dask.distributed import Client, as_completed
 from lpcjobqueue import LPCCondorCluster
@@ -63,6 +64,9 @@ def submit_task(process, dataset, data_dir, load_cols, region, region_key, varia
         local_search_transfer=True
     )
 
+    # load_samples only prints "Skipping" when a file or column cannot be read: make that a failed task
+    if not events:
+        raise RuntimeError(f"no events loaded for {dataset} {variation} {region_key}")
     if events:
         fill_binned_histogram(
             events,
@@ -214,7 +218,8 @@ def main(args):
 
                 load_cols = cols
                 if variation == "nominal" and not isRealData:
-                    load_cols = cols+col_systs_proc
+                    # triggerSFUp/Down are computed from pT and TXbb (template_utils), not stored columns
+                    load_cols = cols + [c for c in col_systs_proc if not c.startswith("triggerSF")]
 
                 all_systs = ["nominal"] + syst_loop if variation == "nominal" else [variation]
 
@@ -260,13 +265,28 @@ def main(args):
                                 "eos_path" : tmp_eos_output
                                 })
 
+    if args.only:
+        tasks = [t for t in tasks if args.only in (t["template_outfile"] or t["plotting_outfile"])]
     print(f"|{datetime.now()}| Number of tasks to submit: {len(tasks)}")
+    if args.local:
+        # run the selected tasks in this process (no condor cluster), e.g. to redo a single failed task;
+        # on workers utils.py is shipped next to this script, locally it lives in ../src/hbb
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src" / "hbb"))
+        for task in tasks:
+            print(f"|{datetime.now()}| Running locally: {task['template_outfile']}")
+            # shelves are written in the working directory and added to existing entries:
+            # remove leftovers of an earlier local run of the same task first
+            for base in (task["template_outfile"], task["plotting_outfile"]):
+                for ext in (".dat", ".dir", ".bak", ".db"):
+                    if base and Path(f"{base}{ext}").exists():
+                        Path(f"{base}{ext}").unlink()
+            submit_task(**task)
+        return
+    input_files = ["../.env", "../src/hbb/utils.py", "template_utils.py"]
+    if setup.get("trigger_sf"):
+        input_files.append(setup["trigger_sf"])  # read by template_utils.trigger_sf_weight on the workers
     cluster = LPCCondorCluster(
-         transfer_input_files=[
-             "../.env", 
-             "../src/hbb/utils.py",
-             "template_utils.py"
-             ],
+         transfer_input_files=input_files,
         log_directory=f"/uscmst1b_scratch/lpc1/3DayLifetime/{os.getlogin()}",
         memory="14GB",  # Necessary for some 2024 QCD datasets, can get away with smaller for other years
         # job_script_prologue=[]
@@ -341,6 +361,8 @@ if __name__ == "__main__":
              "Skips the --tag-based path construction.",
     )
 
+    parser.add_argument("--only", default=None, help="Keep only tasks whose shelve name contains this string")
+    parser.add_argument("--local", action="store_true", help="Run the tasks in this process instead of on a condor cluster")
     args = parser.parse_args()
 
     if args.tag is None and args.data_dir is None:

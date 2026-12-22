@@ -5,6 +5,7 @@ and dealing with systematics
 Lara Zygala March 2026
 """
 
+import functools
 import numpy as np
 import uproot
 import pickle
@@ -236,6 +237,23 @@ def eos_exists(path):
     )
     return result.returncode == 0
 
+@functools.lru_cache(maxsize=None)
+def _trigger_sf_correction(path, year):
+    import correctionlib
+
+    return correctionlib.CorrectionSet.from_file(path)[f"jet_trigger_sf_{year}"]
+
+
+def trigger_sf_weight(path, year, variation, pt, txbb):
+    """Per-event jet-trigger SF from a correctionlib file (inputs: systematic, pt, txbb).
+    On condor workers the file is transferred into the working directory, so fall back to its name."""
+    path = Path(path)
+    if not path.exists():
+        path = Path(path.name)
+    corr = _trigger_sf_correction(str(path), str(year))
+    return corr.evaluate(variation, np.asarray(pt, dtype=float), np.asarray(txbb, dtype=float))
+
+
 def fill_binned_histogram(
     events, region_key, setup, args, systs=["nominal"], template_outfile_path="", plotting_outfile_path=""
 ):
@@ -348,6 +366,11 @@ def fill_binned_histogram(
             else:
                 # load_samples already calculated finalWeight (weight / sum_genWeight)
                 weight_val = data["finalWeight"].astype(float)
+
+            # Jet-trigger SF (setup "trigger_sf": correctionlib file), MC in jet-triggered categories only
+            if setup.get("trigger_sf") and not is_data and not any(k in region_key for k in ("mucr", "zgcr", "zmmcr")):
+                sf_var = {"triggerSFUp": "up", "triggerSFDown": "down"}.get(in_syst, "nominal")
+                weight_val = weight_val * trigger_sf_weight(setup["trigger_sf"], args.year, sf_var, pt, Txbb)
 
             # --- FILLING ---
             def fill_h(name, sel, cat, flag_template=False):

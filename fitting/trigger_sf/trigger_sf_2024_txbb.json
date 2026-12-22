@@ -1,0 +1,134 @@
+{
+ "schema_version": 2,
+ "description": "hbb jet-trigger SFs 2024",
+ "corrections": [
+  {
+   "name": "jet_trigger_sf_2024",
+   "description": "Jet-trigger SF (QCD mu-enriched method), candidate AK8 jet pT x TXbb = Xbb/(Xbb+QCD); unc = stat (+) |QCDmu - tight ttbar| (+) |1-alpha|",
+   "version": 1,
+   "inputs": [
+    {
+     "name": "systematic",
+     "type": "string",
+     "description": "nominal, up, down"
+    },
+    {
+     "name": "pt",
+     "type": "real",
+     "description": "candidate AK8 jet pT [GeV]"
+    },
+    {
+     "name": "txbb",
+     "type": "real",
+     "description": "Xbb / (Xbb + QCD) of the candidate jet"
+    }
+   ],
+   "output": {
+    "name": "weight",
+    "type": "real"
+   },
+   "data": {
+    "nodetype": "category",
+    "input": "systematic",
+    "content": [
+     {
+      "key": "nominal",
+      "value": {
+       "nodetype": "multibinning",
+       "inputs": [
+        "pt",
+        "txbb"
+       ],
+       "edges": [
+        [
+         350.0,
+         450.0,
+         1200.0
+        ],
+        [
+         0.0,
+         0.4,
+         0.6,
+         1.0
+        ]
+       ],
+       "content": [
+        0.834963026184875,
+        0.9002396247738242,
+        0.942601101879463,
+        0.9958,
+        0.9973,
+        0.9996
+       ],
+       "flow": "clamp"
+      }
+     },
+     {
+      "key": "up",
+      "value": {
+       "nodetype": "multibinning",
+       "inputs": [
+        "pt",
+        "txbb"
+       ],
+       "edges": [
+        [
+         350.0,
+         450.0,
+         1200.0
+        ],
+        [
+         0.0,
+         0.4,
+         0.6,
+         1.0
+        ]
+       ],
+       "content": [
+        0.8789754744082773,
+        0.9320790351988205,
+        0.9599828933943263,
+        0.9964263707429264,
+        1.001674396146493,
+        1.0020334898926566
+       ],
+       "flow": "clamp"
+      }
+     },
+     {
+      "key": "down",
+      "value": {
+       "nodetype": "multibinning",
+       "inputs": [
+        "pt",
+        "txbb"
+       ],
+       "edges": [
+        [
+         350.0,
+         450.0,
+         1200.0
+        ],
+        [
+         0.0,
+         0.4,
+         0.6,
+         1.0
+        ]
+       ],
+       "content": [
+        0.7909505779614726,
+        0.868400214348828,
+        0.9252193103645997,
+        0.9951736292570736,
+        0.9929256038535071,
+        0.9971665101073435
+       ],
+       "flow": "clamp"
+      }
+     }
+    ]
+   }
+  }
+ ]
+}
