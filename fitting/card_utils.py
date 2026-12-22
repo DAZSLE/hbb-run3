@@ -46,7 +46,9 @@ def shape_to_num(var, nom, clip=1.5):
     if var_rate < 0:
         var_rate = 0
 
-    return var_rate / nom_rate
+    # Combine rejects lnN = 0 (e.g. an empty variation template of a tiny process);
+    # floor the ratio at 1/clip, mirroring the upper clip
+    return max(var_rate / nom_rate, 1.0 / clip)
 
 
 def get_template(filename, sName, region, ptbin, cat, obs, syst):
@@ -82,6 +84,9 @@ def get_template(filename, sName, region, ptbin, cat, obs, syst):
     h = f.Get(name)
 
     if not h:
+        # a variation that is missing while the nominal exists means incomplete histograms: stop, do not use zeros
+        if syst != "nominal" and f.Get(name[: -len(syst)] + "nominal"):
+            raise RuntimeError(f"{name} not found in {filename}, but its nominal template exists")
         print(f"WARNING: Histogram {name} not found in {filename}")
         return (
             np.zeros(len(obs.binning) - 1),

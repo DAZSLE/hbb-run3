@@ -106,10 +106,29 @@ def rhalphabet(args):
     if "mucr" in cats:
         cats.remove("mucr")  # necessary since all categories get the same treatment
 
-    # TT Independent Parameters
-    tqqeffSF = rl.IndependentParameter(f"tqqeffSF_{year}", 1.0, -50, 50)
-    tqqeffBCSF = rl.IndependentParameter(f"tqqeffBCSF_{year}", 1.0, -50, 50)
-    tqqnormSF = rl.IndependentParameter(f"tqqnormSF_{year}", 1.0, -50, 50)
+    # TT Independent Parameters: one set per muon-CR pT bin ("mucr": {"bins": [...]}).
+    # With a single bin the names are unchanged (tqqeffSF_<year>, ...).
+    mucr_bins = list(cats_cfg.get("mucr", {}).get("bins", [450, 1200]))
+    n_mucr = len(mucr_bins) - 1
+
+    def _top_params(i):
+        sfx = "" if n_mucr == 1 else f"_mucrpt{i}"
+        return (
+            rl.IndependentParameter(f"tqqeffSF_{year}{sfx}", 1.0, -50, 50),
+            rl.IndependentParameter(f"tqqeffBCSF_{year}{sfx}", 1.0, -50, 50),
+            rl.IndependentParameter(f"tqqnormSF_{year}{sfx}", 1.0, -50, 50),
+        )
+
+    top_params = [_top_params(i) for i in range(n_mucr)]
+    tqqeffSF, tqqeffBCSF, tqqnormSF = top_params[0]
+
+    def mucr_bin_for(cat):
+        """Muon-CR pT bin whose range contains the category's pT floor."""
+        cat_pt_min = float(cats_cfg[cat].get("pt_min", config.get("pt_min_scale", 450.0)))
+        for i in range(n_mucr):
+            if mucr_bins[i] <= cat_pt_min < mucr_bins[i + 1]:
+                return i
+        return n_mucr - 1
 
     do_muon_CR = config.get("do_muon_CR", False)
 
@@ -134,6 +153,7 @@ def rhalphabet(args):
             "btagSFb_correlated": rl.NuisanceParameter(f"CMS_btagSFb_correlated_{year}", "lnN"),
             "btagSFc_correlated": rl.NuisanceParameter(f"CMS_btagSFc_correlated_{year}", "lnN"),
             "btagSFlight_correlated": rl.NuisanceParameter(f"CMS_btagSFlight_correlated_{year}", "lnN"),
+            "triggerSF": rl.NuisanceParameter(f"CMS_hbb_jettrigger_{year}", "lnN"),
             "JMSunconstrained": rl.NuisanceParameter(f"CMS_jms_{year}", "shapeU", lo=-5, hi=5),
             "JMRunconstrained": rl.NuisanceParameter(f"CMS_jmr_{year}", "shapeU", lo=-5, hi=5),
             "JMS": rl.NuisanceParameter(f"CMS_jms_{year}", "shape"),
@@ -202,8 +222,10 @@ def rhalphabet(args):
         cat_pt_min = float(cat_cfg.get("pt_min", pt_min_scale))
         cat_pt_max = float(cat_cfg.get("pt_max", 1200.0))
         cat_rho_max = float(cat_cfg.get("rho_scaling_max", rho_scaling_max))
+        # lower end of the rho range used to scale the TF polynomial (default -6, as before)
+        cat_rho_min = float(cat_cfg.get("rho_scaling_min", config.get("rho_scaling_min", -6.0)))
         ptscaled = (ptpts - cat_pt_min) / (cat_pt_max - cat_pt_min)
-        rhoscaled = (rhopts - (-6.0)) / (cat_rho_max - (-6.0))
+        rhoscaled = (rhopts - cat_rho_min) / (cat_rho_max - cat_rho_min)
 
         validbins[cat] = (rhoscaled >= 0.0) & (rhoscaled <= 1.0)
         rhoscaled[~validbins[cat]] = 1
@@ -304,6 +326,10 @@ def rhalphabet(args):
 
                     failCh.mask = validbins[cat][ptbin]
                     passCh.mask = validbins[cat][ptbin]
+                    # rhalphalib sets the model to 0 in masked bins; the AsymptoticError covariance needs
+                    # d(log model) in every bin, which is 0/0 there. Use a tiny value (the data stay 0).
+                    fail_qcd._mask_val = 1e-4
+                    pass_qcd._mask_val = 1e-4
 
                 # Fit
                 qcdfit_ws = ROOT.RooWorkspace("w")
@@ -311,13 +337,17 @@ def rhalphabet(args):
                 qcdfit = simpdf.fitTo(
                     obs,
                     ROOT.RooFit.Extended(True),
-                    ROOT.RooFit.SumW2Error(True),
+                    ROOT.RooFit.AsymptoticError(True),  # weighted MC, arXiv:1911.01303
                     ROOT.RooFit.Strategy(2),
                     ROOT.RooFit.Save(),
                     ROOT.RooFit.PrintLevel(-1),
                 )
 
-                if qcdfit.status() != 0:
+                print(
+                    f"[QCDFIT] {cat} {reg} attempt {fitfailed_qcd[reg] + 1}: status={qcdfit.status()} "
+                    f"hesse={qcdfit.statusCodeHistory(1)} covQual={qcdfit.covQual()} edm={qcdfit.edm():.3g}"
+                )
+                if qcdfit.status() != 0 or qcdfit.statusCodeHistory(1) != 0 or qcdfit.covQual() < 3:
                     #want to save the values every time so that you don't start from scratch next time you rerun the script.
                     fitfailed_qcd[reg] += 1
                     allparams = dict(zip(qcdfit.nameArray(), qcdfit.valueArray()))
@@ -719,6 +749,7 @@ def rhalphabet(args):
                     passCh.addSample(pass_qcd)
 
                 if do_muon_CR:
+                    tqqeffSF, tqqeffBCSF, tqqnormSF = top_params[mucr_bin_for(cat)]
                     passChbb = model_dict[model_name][f"ptbin{ptbin}{cat}passbb{year}"]
                     passChcc = model_dict[model_name][f"ptbin{ptbin}{cat}passcc{year}"]
 
@@ -778,84 +809,88 @@ def rhalphabet(args):
 
         muonCR_model = rl.Model("muonCR_" + year)
         if do_muon_CR:
-            templates = {}
-            samps = ["QCD", "ttbar", "singlet", "Wjets", "Zjetsc", "Zjetslight", "Zjetsbb"]
-            for region in ["pass_bb_", "pass_cc_", "fail_"]:
+            for imu in range(n_mucr):
+                # one set of channels and top parameters per muon-CR pT bin
+                mu_tag = "" if n_mucr == 1 else f"ptbin{imu}"
+                tqqeffSF, tqqeffBCSF, tqqnormSF = top_params[imu]
+                templates = {}
+                samps = ["QCD", "ttbar", "singlet", "Wjets", "Zjetsc", "Zjetslight", "Zjetsbb"]
+                for region in ["pass_bb_", "pass_cc_", "fail_"]:
 
-                ch_name = f"muonCR{region.replace('_', '')}{year}"
+                    ch_name = f"muonCR{region.replace('_', '')}{mu_tag}{year}"
 
-                ch = rl.Channel(ch_name)
-                muonCR_model.addChannel(ch)
-                for sName in samps:
-                    templates[sName] = one_bin(infile_path, sName, region, 1, "mucr_", syst="nominal")
-                    nominal = templates[sName][0]
+                    ch = rl.Channel(ch_name)
+                    muonCR_model.addChannel(ch)
+                    for sName in samps:
+                        templates[sName] = one_bin(infile_path, sName, region, imu + 1, "mucr_", syst="nominal")
+                        nominal = templates[sName][0]
 
-                    if nominal < eps:
-                        print(f"Sample {sName} is too small, skipping")
-                        continue
+                        if nominal < eps:
+                            print(f"Sample {sName} is too small, skipping")
+                            continue
 
-                    stype = rl.Sample.BACKGROUND
-                    sample = rl.TemplateSample(ch.name + "_" + sName, stype, templates[sName])
+                        stype = rl.Sample.BACKGROUND
+                        sample = rl.TemplateSample(ch.name + "_" + sName, stype, templates[sName])
 
-                    sample.setParamEffect(
-                        sys_lumi_uncor, lumi_err[year[:4]] ** (LUMI[year[:4]] / LUMI["2022-2024"])
-                    )
-                    if do_systematics:
+                        sample.setParamEffect(
+                            sys_lumi_uncor, lumi_err[year[:4]] ** (LUMI[year[:4]] / LUMI["2022-2024"])
+                        )
+                        if do_systematics:
 
-                        sample.autoMCStats(lnN=True)
+                            sample.autoMCStats(lnN=True)
 
-                    ch.addSample(sample)
+                        ch.addSample(sample)
 
-                data_obs = one_bin(infile_path, "Muondata", region, 1, "mucr_", syst="nominal")
-                ch.setObservation(data_obs, read_sumw2=True)
+                    data_obs = one_bin(infile_path, "Muondata", region, imu + 1, "mucr_", syst="nominal")
+                    ch.setObservation(data_obs, read_sumw2=True)
 
-            tqqpassbb = muonCR_model["muonCRpassbb" + year + "_ttbar"]
-            tqqpasscc = muonCR_model["muonCRpasscc" + year + "_ttbar"]
-            tqqfail = muonCR_model["muonCRfail" + year + "_ttbar"]
+                tqqpassbb = muonCR_model[f"muonCRpassbb{mu_tag}{year}_ttbar"]
+                tqqpasscc = muonCR_model[f"muonCRpasscc{mu_tag}{year}_ttbar"]
+                tqqfail = muonCR_model[f"muonCRfail{mu_tag}{year}_ttbar"]
 
-            sumPass = (
-                tqqpassbb.getExpectation(nominal=True).sum()
-                + tqqpasscc.getExpectation(nominal=True).sum()
-            )
-            sumPassbb = tqqpassbb.getExpectation(nominal=True).sum()
-            sumPasscc = tqqpasscc.getExpectation(nominal=True).sum()
-            sumFail = tqqfail.getExpectation(nominal=True).sum()
+                sumPass = (
+                    tqqpassbb.getExpectation(nominal=True).sum()
+                    + tqqpasscc.getExpectation(nominal=True).sum()
+                )
+                sumPassbb = tqqpassbb.getExpectation(nominal=True).sum()
+                sumPasscc = tqqpasscc.getExpectation(nominal=True).sum()
+                sumFail = tqqfail.getExpectation(nominal=True).sum()
 
-            stqqpassbb = muonCR_model["muonCRpassbb" + year + "_singlet"]
-            stqqpasscc = muonCR_model["muonCRpasscc" + year + "_singlet"]
-            stqqfail = muonCR_model["muonCRfail" + year + "_singlet"]
+                stqqpassbb = muonCR_model[f"muonCRpassbb{mu_tag}{year}_singlet"]
+                stqqpasscc = muonCR_model[f"muonCRpasscc{mu_tag}{year}_singlet"]
+                stqqfail = muonCR_model[f"muonCRfail{mu_tag}{year}_singlet"]
 
-            sumPass += stqqpassbb.getExpectation(nominal=True).sum()
-            sumPass += stqqpasscc.getExpectation(nominal=True).sum()
+                sumPass += stqqpassbb.getExpectation(nominal=True).sum()
+                sumPass += stqqpasscc.getExpectation(nominal=True).sum()
 
-            sumPassbb += stqqpassbb.getExpectation(nominal=True).sum()
-            sumPasscc += stqqpasscc.getExpectation(nominal=True).sum()
-            sumFail += stqqfail.getExpectation(nominal=True).sum()
+                sumPassbb += stqqpassbb.getExpectation(nominal=True).sum()
+                sumPasscc += stqqpasscc.getExpectation(nominal=True).sum()
+                sumFail += stqqfail.getExpectation(nominal=True).sum()
 
-            tqqPF = sumPass / sumFail
-            tqqBC = sumPassbb / sumPasscc
+                tqqPF = sumPass / sumFail
+                tqqBC = sumPassbb / sumPasscc
 
-            tqqpassbb.setParamEffect(tqqeffSF, 1 * tqqeffSF)
-            tqqpasscc.setParamEffect(tqqeffSF, 1 * tqqeffSF)
-            tqqfail.setParamEffect(tqqeffSF, (1 - tqqeffSF) * tqqPF + 1)
+                tqqpassbb.setParamEffect(tqqeffSF, 1 * tqqeffSF)
+                tqqpasscc.setParamEffect(tqqeffSF, 1 * tqqeffSF)
+                tqqfail.setParamEffect(tqqeffSF, (1 - tqqeffSF) * tqqPF + 1)
 
-            tqqpassbb.setParamEffect(tqqeffBCSF, 1 * tqqeffBCSF)
-            tqqpasscc.setParamEffect(tqqeffBCSF, (1 - tqqeffBCSF) * tqqBC + 1)
+                tqqpassbb.setParamEffect(tqqeffBCSF, 1 * tqqeffBCSF)
+                tqqpasscc.setParamEffect(tqqeffBCSF, (1 - tqqeffBCSF) * tqqBC + 1)
 
-            tqqpassbb.setParamEffect(tqqnormSF, 1 * tqqnormSF)
-            tqqpasscc.setParamEffect(tqqnormSF, 1 * tqqnormSF)
-            tqqfail.setParamEffect(tqqnormSF, 1 * tqqnormSF)
+                tqqpassbb.setParamEffect(tqqnormSF, 1 * tqqnormSF)
+                tqqpasscc.setParamEffect(tqqnormSF, 1 * tqqnormSF)
+                tqqfail.setParamEffect(tqqnormSF, 1 * tqqnormSF)
 
-            stqqpassbb.setParamEffect(tqqeffSF, 1 * tqqeffSF)
-            stqqpasscc.setParamEffect(tqqeffSF, 1 * tqqeffSF)
-            stqqfail.setParamEffect(tqqeffSF, (1 - tqqeffSF) * tqqPF + 1)
+                stqqpassbb.setParamEffect(tqqeffSF, 1 * tqqeffSF)
+                stqqpasscc.setParamEffect(tqqeffSF, 1 * tqqeffSF)
+                stqqfail.setParamEffect(tqqeffSF, (1 - tqqeffSF) * tqqPF + 1)
 
-            stqqpassbb.setParamEffect(tqqeffBCSF, 1 * tqqeffBCSF)
-            stqqpasscc.setParamEffect(tqqeffBCSF, (1 - tqqeffBCSF) * tqqBC + 1)
+                stqqpassbb.setParamEffect(tqqeffBCSF, 1 * tqqeffBCSF)
+                stqqpasscc.setParamEffect(tqqeffBCSF, (1 - tqqeffBCSF) * tqqBC + 1)
 
-            stqqpassbb.setParamEffect(tqqnormSF, 1 * tqqnormSF)
-            stqqpasscc.setParamEffect(tqqnormSF, 1 * tqqnormSF)
-            stqqfail.setParamEffect(tqqnormSF, 1 * tqqnormSF)
+                stqqpassbb.setParamEffect(tqqnormSF, 1 * tqqnormSF)
+                stqqpasscc.setParamEffect(tqqnormSF, 1 * tqqnormSF)
+                stqqfail.setParamEffect(tqqnormSF, 1 * tqqnormSF)
 
         # ---------------------------------------------------------
         # 7. SAVE & RENDER
