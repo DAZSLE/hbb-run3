@@ -17,6 +17,7 @@ import gc
 import shelve
 from pathlib import Path
 import subprocess
+import time
 
 
 # --- REGION DIRECTORY MAPPING ---
@@ -73,8 +74,18 @@ def incomplete_folders(data_dir, folders):
             found |= parts(region, r"^part(\d+)\.parquet$")
         return dataset, variation, len(jobs), len(jobs - found)
 
-    with ThreadPoolExecutor(16) as ex:
-        return [r for r in ex.map(check, sorted(set(folders))) if r[3]]
+    def check_retry(folder, attempts=4):
+        # the EOS mount occasionally reports an existing folder as missing
+        for i in range(attempts):
+            try:
+                return check(folder)
+            except OSError:
+                if i == attempts - 1:
+                    raise
+                time.sleep(2 * (i + 1))
+
+    with ThreadPoolExecutor(8) as ex:
+        return [r for r in ex.map(check_retry, sorted(set(folders))) if r[3]]
 
 
 def jes_regrouped_sources(year):
