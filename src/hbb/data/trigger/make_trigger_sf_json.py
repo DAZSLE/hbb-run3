@@ -6,6 +6,9 @@ Inputs (trigger-SF study output, --sf-dir):
               figures_lowbin_tight/tight_<Y>_v3.csv   : tight-ttbar SF (sample-dependence systematic)
               2024: figures_jec/sf_2024_{qcd_mu,tight}_jec.csv instead, same quantities measured with the
               analysis AK8 jet energy corrections (Summer24Prompt24_V5) applied to the NanoAODv15 jets
+  - jet energy scale: figures_jec/jes_sources_<Y>_{lo,hi}.csv, relative SF change when the simulated jet pT is shifted by each
+              regrouped JES source; keys "JESRegrouped<source>[<4-digit year>]{Up,Down}" (skim-folder names) and "JES{Up,Down}" (total).
+              Not part of up/down: apply them together with the same JES variation of the jet pT.
 Uncertainty = stat (+) |SF_QCDmu - SF_ttbar| (+) |1 - alpha|, as in the AN tables (tab:trig_sf, tab:trig_sf_lowpt).
 TXbb = Xbb / (Xbb + QCD) of the candidate jet (skim column FatJet0_ParTPXbbVsQCD).
 
@@ -73,17 +76,20 @@ def build(year):
             up.append(sf + tot)
             down.append(sf - tot)
 
-    def content(vals):
-        # correctionlib multibinning: flat content, last input varies fastest -> pt outer, txbb inner
-        return vals
+    # flat content, last input varies fastest -> pt outer, txbb inner
+    variations = [("nominal", nom), ("up", up), ("down", down)]
+    jes = [{r["cat"]: r for r in csv.DictReader(open(f"{SF_DIR}/figures_jec/jes_sources_{year}_{part}.csv"))} for part in ("lo", "hi")]
+    for k in jes[0][TXBB_CATS[0]]:
+        if k.startswith("JES"):
+            variations.append((k, [n * (1.0 + float(jes[i // 3][c][k])) for i, (n, c) in enumerate(zip(nom, 2 * TXBB_CATS))]))
 
     corr_obj = {
         "name": f"jet_trigger_sf_{year}",
         "description": "Jet-trigger SF (QCD mu-enriched method), candidate AK8 jet pT x TXbb = Xbb/(Xbb+QCD); "
-                       "unc = stat (+) |QCDmu - tight ttbar| (+) |1-alpha|",
+                       "up/down = stat (+) |QCDmu - tight ttbar| (+) |1-alpha|; JES effect in separate keys",
         "version": 1,
         "inputs": [
-            {"name": "systematic", "type": "string", "description": "nominal, up, down"},
+            {"name": "systematic", "type": "string", "description": "nominal, up, down; JES<source>Up/Down with the matching JES variation of the jet pT"},
             {"name": "pt", "type": "real", "description": "candidate AK8 jet pT [GeV]"},
             {"name": "txbb", "type": "real", "description": "Xbb / (Xbb + QCD) of the candidate jet"},
         ],
@@ -93,8 +99,8 @@ def build(year):
             "input": "systematic",
             "content": [
                 {"key": k, "value": {"nodetype": "multibinning", "inputs": ["pt", "txbb"],
-                                     "edges": [PT_EDGES, TXBB_EDGES], "content": content(v), "flow": "clamp"}}
-                for k, v in (("nominal", nom), ("up", up), ("down", down))
+                                     "edges": [PT_EDGES, TXBB_EDGES], "content": v, "flow": "clamp"}}
+                for k, v in variations
             ],
         },
     }
