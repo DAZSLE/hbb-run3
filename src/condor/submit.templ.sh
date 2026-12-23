@@ -55,8 +55,12 @@ fi
 xrdfs ${t2_prefixes} mkdir -p "/${outdir}/githashes"
 xrdcp -f commithash.txt "${t2_prefixes}/${outdir}/githashes/commithash_${jobnum}.txt"
 
-xrdfs ${t2_prefixes} mkdir -p "/${outdir}/pickles"
-xrdcp -f *.pkl "${t2_prefixes}/${outdir}/pickles/out_${jobnum}.pkl"
+# Only the nominal job fills the sums of generator weights. The variation jobs of the same
+# files would overwrite its pickle (same name), so their pickles are not copied.
+if [[ "${syst_variation}" == "nominal" ]]; then
+    xrdfs ${t2_prefixes} mkdir -p "/${outdir}/pickles"
+    xrdcp -f *.pkl "${t2_prefixes}/${outdir}/pickles/out_${jobnum}.pkl"
+fi
 
 # 2. Next, handle the combined parquet files
 for file in *.parquet; do
