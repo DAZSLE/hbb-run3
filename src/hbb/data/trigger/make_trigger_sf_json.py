@@ -4,6 +4,8 @@ Inputs (trigger-SF study output, --sf-dir):
   - 450-1200: an_trig_sf_txbb.csv (final AN values, tab:trig_sf)
   - 350-450:  figures_lowbin_v14mc/<Y>/integrated.csv : QCD mu-enriched (non-isolated muon) SF, alpha (nominal)
               figures_lowbin_tight/tight_<Y>_v3.csv   : tight-ttbar SF (sample-dependence systematic)
+              2024: figures_jec/sf_2024_{qcd_mu,tight}_jec.csv instead, same quantities measured with the
+              analysis AK8 jet energy corrections (Summer24Prompt24_V5) applied to the NanoAODv15 jets
 Uncertainty = stat (+) |SF_QCDmu - SF_ttbar| (+) |1 - alpha|, as in the AN tables (tab:trig_sf, tab:trig_sf_lowpt).
 TXbb = Xbb / (Xbb + QCD) of the candidate jet (skim column FatJet0_ParTPXbbVsQCD).
 
@@ -21,6 +23,10 @@ TXBB_CATS = ["txbb_lt04", "txbb_04to06", "txbb_ge06"]
 
 
 def load(year):
+    if year == "2024":
+        q, t = ({(r["cat"], r["lo"], r["hi"]): r for r in csv.DictReader(open(f"{SF_DIR}/figures_jec/sf_2024_{m}_jec.csv"))
+                 if r["method"] in ("qcd_mu", "tight_tt")} for m in ("qcd_mu", "tight"))
+        return q, t
     qcd = {(r["cat"], r["pt_lo"], r["pt_hi"]): r
            for r in csv.DictReader(open(f"{SF_DIR}/figures_lowbin_v14mc/{year}/integrated.csv"))
            if r["method"] == "qcd_mu"}
